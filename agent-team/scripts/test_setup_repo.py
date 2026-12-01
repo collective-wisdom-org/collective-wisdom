@@ -335,6 +335,7 @@ def rerun(capsys, repo, start, answers):
     (GITHUB, {"tracker": "jira", "tracker_scope": "KEY", "prefix": "KEY", "login": "dq"}, 0, ["| Tracker scope (`<TEAM>`) | `KEY` |", "| Jira site | TODO(dq) |", "| Jira status: Canceled | TODO(dq) |"], []),
     (GITHUB, {"tracker": "jira", "tracker_scope": "KEY, DEF", "login": "dq"}, 2, [], []),  # the prefix MA is not the first key
     (GITHUB, {"tracker": "jira", "tracker_scope": "KEY, KEY", "prefix": "KEY", "login": "dq"}, 2, [], []),
+    ({**GITHUB, "tracker": "jira", "tracker_scope": "KEY, DEF", "prefix": "KEY"}, {"prefix": "NEW"}, 2, [], []),  # prefix alone must match the first key
 ])
 def test_write_rerun_tracker_change(repo, capsys, start, answers, code, has, lacks):
     got, err, text, status = rerun(capsys, repo, start, answers)

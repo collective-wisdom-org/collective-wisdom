@@ -383,6 +383,7 @@ def _jira(keys, extra="", prefix="ABC", plain=PLAIN):
     (_jira("ABC, def"), None, None, "unique keys"),
     (_jira("ABC, DEF", plain=PLAIN.replace("`To Do`", "`Backlog`")), None, None, "share a status name"),
     (_jira("ABC").replace("| Tracker | `jira` |\n", ""), None, None, "no Jira project key"),
+    (_jira("ABC").replace("`jira`", "`gitlab`"), None, None, "no Jira project key"),  # a bad Tracker reads as not jira here, never raises
 ])
 def test_jira_keys_and_map(text, keys, def_todo, error):
     rows = project_config._parse(text)
@@ -395,6 +396,13 @@ def test_jira_keys_and_map(text, keys, def_todo, error):
     assert [k for k, _ in got if _ == "Backlog"] == list(keys)
     assert got[("ABC", "Todo")] == "To Do" and got[("ABC", "Canceled")] == "Dropped"
     assert got.get(("DEF", "Todo")) == def_todo
+
+
+def test_bad_tracker_does_not_break_ticket_re(tmp_path, monkeypatch):
+    md = tmp_path / "project.md"
+    md.write_text(_jira("ABC").replace("`jira`", "`gitlab`"))
+    monkeypatch.setenv("PROJECT_MD", str(md))
+    assert project_config.ticket_re(anchored=True).match("ABC-1")
 
 
 def test_jira_map_cli_and_ids(tmp_path, monkeypatch):

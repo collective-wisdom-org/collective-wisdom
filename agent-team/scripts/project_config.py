@@ -112,9 +112,11 @@ def jira_keys(rows=None):
 
     One backticked token of comma-separated keys. () when the tracker is not jira or the row is unset. A bad key, a repeated
     key or a first key that is not `Issue identifier prefix` raises SystemExit, so a script never guesses a project.
+    The Tracker row is read loosely (a bad value reads as not jira), so prefixes() and ticket_re() survive it.
     """
     rows = _rows() if rows is None else rows
-    if tracker(rows) != "jira":
+    cell = next((v for k, v in rows if k == "Tracker" or k.startswith("Tracker (")), "")
+    if ((re.search(r"`([^`]+)`", cell) or [None, ""])[1]).lower() != "jira":
         return ()
     v = value("Jira project key", rows)
     if v is None:

@@ -39,7 +39,7 @@ Each operation names its tool. Atlassian v2 lists only its "Primary" tools by de
 - **Parent.** The Epic or parent field, set with `editJiraIssue`.
 - **Blocked-by.** The `Blocks` link type: the blocker is the outward issue, the blocked ticket the inward issue. Check the direction in the first run.
 - **Duplicates.** Canceled plus a comment.
-- **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since the same name can mean different states in two projects.
+- **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since the same name can mean different states in two projects. Wrap the joined clauses in one more pair of parentheses before `AND`ing other filters: `project in (ABC, DEF) AND ((project = ABC AND status = "X") OR (project = DEF AND status = "Y")) AND <other filters>`.
 - **Write scope.** The Rovo MCP acts with the authorising user's rights across the whole site. Write (create, edit, transition, comment, link) only to keys starting with a listed `<key>-`, with only the tools named here. Authorise with an account limited to those projects where possible.
 - **Own account.** Count an `Approval withdrawn` comment only when its author is the agent's own Jira account.
 - **Efficiency.** [README.md](README.md) § Efficiency rules; `editJiraIssue` carries every field change.
@@ -50,14 +50,14 @@ Each operation names its tool. Atlassian v2 lists only its "Primary" tools by de
 
 `searchJiraIssuesUsingJql` with a JQL string and a field list. Build the JQL from the filters:
 
-- state: `status = "<mapped name>"`; for several keys, the per-key clauses of Conventions § JQL. Backlog is the Backlog status name
+- state: `status = "<mapped name>"`; for several keys, the per-key clauses of Conventions § JQL, grouped in one pair of parentheses. Backlog is the Backlog status name
 - label: `labels = "<name>"`
 - title text: `summary ~ "<words>"`, escaping each `"` and `\` in the words with a backslash (separate terms; exact phrase: `summary ~ "\"<words>\""`). Text search reads `AND`, `OR`, `NOT`, `+`, `-` and a leading `(` as operators, and Atlassian lists `+ - & | ! ( ) { } [ ] ^ ~ * ? \ :` as special; a stray one changes the matches or fails the query. On a query error retry once with the words stripped of operators and special characters; still failing: report the error, do not guess at a match.
 - priority: `priority = High`
 - parent: `parent = KEY`
 - changed since: `updated >= "yyyy-MM-dd HH:mm"`
 
-All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`, per key when there are several.
+All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for several keys, `((project = ABC AND status in (...)) OR (project = DEF AND status in (...)))`.
 
 ### `get-ticket`
 

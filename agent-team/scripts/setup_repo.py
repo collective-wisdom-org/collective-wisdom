@@ -564,6 +564,10 @@ def build(text, a, fresh):
     if "tracker" in a or a.get("tracker_scope"):
         _tracker(lines, a, owner, fresh)
     if "prefix" in a:
+        rows = project_config._parse("".join(lines))
+        first = (_get(rows, "Jira project key")[0] or "").split(",")[0].strip()
+        if (_get(rows, "Tracker")[0] or "").lower() == "jira" and first and a["prefix"] != first:
+            raise Fail(2, f"prefix {a['prefix']} must equal the first Jira project key {first}")
         _token(lines, "Issue identifier prefix", a["prefix"])
     if "approver" in a:
         _set(lines, "Approver", f"{a['approver']}. Approves specs and merges only")
