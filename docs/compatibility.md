@@ -70,7 +70,7 @@ Columns are the ticket trackers the `Tracker` row in `docs/agents/project.md` ca
 
 | Feature | GitHub Issues | Linear | Jira | Azure DevOps (ADO) |
 |---|---|---|---|---|
-| Ticket operations (the adapter) | 🟢 works | 🟢 works (see note) | ⚪ untested: adapter never run (G12) | 🔴 not supported: no adapter in `trackers/` (G19) |
+| Ticket operations (the adapter) | 🟢 works | 🟢 works (see note) | 🟡 partial: read, search, transitions, links and description edit run on Jira Cloud with mcp-atlassian; labels, comments and Canceled unchecked, Rovo never run (G12) | 🔴 not supported: no adapter in `trackers/` (G19) |
 | Chief of Staff and ship loop | 🟢 works | 🟢 works (see note) | ⚪ untested (G12) | 🔴 not supported: no adapter in `trackers/` (G19) |
 | Project manager hygiene and ranking | 🟢 works | 🟢 works | 🔴 not supported: `pm_hygiene.py` has no Jira shape; ranking untested (G13) | 🔴 not supported: no adapter in `trackers/` (G19) |
 | Untracked work check | 🟢 works | 🟡 partial: finds open PRs only (G14) | 🟡 partial: finds open PRs only (G14) | 🔴 not supported: no adapter in `trackers/` (G19) |
@@ -84,7 +84,7 @@ Notes:
 
 - GitHub Issues: `trackers/github.md` says it was verified on 2026-11-03.
 - Linear: `trackers/linear.md` has no verification line. Its `works` cells rest on the team running on Linear on one maintainer's machine, which is not a recorded verification; this covers every Linear `works` cell, not only the two marked. If you want `works` to mean a recorded verification like the GitHub adapter's, treat the Linear cells as `untested` (G16).
-- Jira: `trackers/jira.md` is marked UNTESTED and its list of assumptions is unticked.
+- Jira: `trackers/jira.md` is marked partly tested: one run on Jira Cloud with `mcp-atlassian` (#504), and its list of assumptions names the open lines.
 - Ticket helper in the gantt: a session joins a ticket's gantt when that ticket has a row on the board. A just-filed ticket gets its row from the Todo and Backlog list, which on Linear or Jira is the Chief of Staff's last saved list (G22), so the session reaches the ticket's chart once the ticket is in that list or in state. Spend does not depend on the board.
 - Azure DevOps: here it means Azure Boards for tickets. The code stays on GitHub, as on every tracker. The repo has no mention of it outside an unrelated security checklist, so every cell is `not supported`.
 
@@ -250,7 +250,7 @@ One line per gap the matrices point at. A ticket is opened only where the mainta
 
 - **G10.** `agent-gantt` is a Claude Code plugin, so Codex, Cursor and Antigravity threads do not run it, and whether T3 Code shows its pane for Claude Code is unchecked. Ticket: none yet.
 - **G11** is resolved by CW-254. The `security-review` skill now has a Cursor child start a general subagent with `security-review.md` as its prompt, and ignore an installed `review-security` in the ship loop. No Cursor run is recorded yet (G4).
-- **G12.** Jira has never been run: the adapter is marked UNTESTED and its checklist is unticked. Ticket: none yet.
+- **G12.** Jira has run once, on Jira Cloud with `mcp-atlassian` (#504, 2026-11-30): see `jira-reference.md` for what passed. Open: labels, comment writes and format, a Canceled transition, the full status map, any run on Rovo, and a full ship loop on Jira. Ticket: none yet.
 - **G13.** `pm_hygiene.py` parses the Linear and GitHub list shapes, not Jira's. Ticket: none yet.
 - **G14.** The untracked work check reads `agent`-labelled issues only for GitHub. On Linear and Jira it finds untracked work from open PRs alone. Ticket: none yet.
 - **G15.** The dashboard's issue links, issue titles and update order call `gh issue` and are on only for GitHub. Ticket: none yet.
