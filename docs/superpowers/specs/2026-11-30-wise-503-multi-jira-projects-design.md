@@ -1,7 +1,8 @@
 # WISE-503: Several Jira projects, each with its own status map, in one repo
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#503](https://github.com/collective-wisdom-org/collective-wisdom/issues/503)
+**Shipped:** in PR #519, with differences: [as-built](../as-built/2026-11-30-wise-503-multi-jira-projects.md)
 
 ## Goal
 
