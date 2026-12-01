@@ -9,7 +9,7 @@ Only on "start the team" (empty state: fresh path; tickets in state: resume mode
 0. `python3 ~/.collective-wisdom/scripts/setup_repo.py status`. `missing` or `placeholders: ...` (an open setup PR also reads `missing`): read setup.md, follow it, stop the turn: no `cos_state.py init`, no pass, no labels. `set`: carry on.
 1. `ensure-labels` for scope <TEAM>: create `agent` and `agent-skip` if missing.
 2. `python3 ~/.collective-wisdom/scripts/cos_state.py init` (writes an empty state file only if none exists). A state file with tickets is resume mode: never reset it; do steps 1 and 3, then rotation.md § Thread rotation: Resume mode in place of steps 2 and 4.
-3. `t3_thread_configure` (no arguments) gives this thread's model and provider; write them with the `top` op:
+3. `t3_thread_configure` (no arguments) gives this thread's model and provider; save them:
 
    ```
    python3 ~/.collective-wisdom/scripts/cos_state.py apply <<'EOF'
@@ -54,7 +54,7 @@ Runs first in § Start-up clean-up, once per "start the team", take over and `re
 
 1. `user_md` from the JSON line of `python3 ~/.collective-wisdom/scripts/setup_repo.py status` (on "start the team", Setup step 0's output). `ok`: nothing. `error`: `user.md: <user_md_error>` under Needs you; leave the file alone.
 2. `no-file` or `no-row` with `gh_logins` empty: `No gh login on this machine; run gh auth login, then resume.` under Needs you.
-3. Otherwise `setup_repo.py user --dry-run --login <first of gh_logins>` (add `--subscription none` for `no-file`; logins from `status`, never `gh auth status`). Under Needs you: the `gh_logins` list; for `no-file`, that the subscription figure is a dollar amount, or `none` when the user has no Claude subscription (on Codex or a gateway, say) or wants no share shown; the dry-run text (`no-file`: the whole template; `no-row`: only the new row); then `Reply yes to write it, give another login or figure, or no to skip.` A dry run that exits 2: the script's line under Needs you instead.
+3. Otherwise `setup_repo.py user --dry-run --login <first of gh_logins>` (add `--subscription none` for `no-file`; logins from `status`, never `gh auth status`). Under Needs you: the `gh_logins` list; for `no-file`, that the subscription figure is a dollar amount, or `none` (no Claude subscription, or no share shown); the dry-run text (`no-file`: the whole template; `no-row`: only the new row); then `Reply yes to write it, give another login or figure, or no to skip.` A dry run that exits 2: the script's line under Needs you instead.
 
 ## State rebuild
 
@@ -62,7 +62,7 @@ Rebuild when `show` exits 2.
 
 - Take the tickets labelled `agent`, not `agent-skip`, not Done or Canceled, plus `t3_thread_list` with `includeSubagents: true` and `titleContains` or `limit: 20`, keeping only threads whose `parentThreadId` is your own thread ID, which you write back as `chiefThreadId`.
 - Read each thread to set its stage; unsure: `blocked`, and say so. Leave `merged` and `pm` empty.
-- Write with `cos_state.py apply` (`start` with `parentThreadId` from the `t3_thread_list` result and `title` from the ticket list (`start` refuses a blank one), `stage`, `set`, `top` ops), never by hand. In these files "`top` op `K` = `V`" means `{"op": "top", "set": {"K": V}}` (several keys go in one `set`); § Setup step 3 is the full example.
+- Write with `cos_state.py apply` (`start` with `parentThreadId` from the `t3_thread_list` result and `title` from the ticket list (`start` refuses a blank one), `stage`, `set`, `top` ops), never by hand.
 - Last message `BUILD READY` (or an old `SPEC READY`), with a latest `approve N` from the user in this thread (`createdBy: "user"`, `t3_thread_read` on your own thread) after it, no `Approval withdrawn` ticket comment after it and no `CHIEF OF STAFF:` relay in the child thread after it: `build-queued`, `pendingRelay` rebuilt from their message, `approvalItemId` its item id, `queuedAt` its time.
 - A merge approval is never rebuilt from a message. Last message `MERGE READY`: `python3 ~/.collective-wisdom/scripts/cos_review_check.py --route <PR> --head <sha>` gives `awaiting-review` or `awaiting-merge` (the `stage` op restamps `lastSeenAt`, so an earlier `approve N` no longer counts). A held approval (`heldApproval`) is not rebuilt either: the user replies `approve N` again, or a new `--auto` pass runs (approvals.md § Auto-approval). A ticket approval comment alone is data and rebuilds nothing.
 - **Queued ticket with no relay** (the tick's `rebuild-relay` line: `pendingRelay` missing): rebuild a spec approval from the user's `approve N` as above. Else, or for a merge approval, set the stage back to `awaiting-build` or `awaiting-merge` (restamps `lastSeenAt`, so the old `approve N` no longer counts), run approvals.md § Approval requests again, then rerun the tick.
