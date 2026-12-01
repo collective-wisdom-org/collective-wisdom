@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 Jira adapter on non-Rovo Atlassian MCP servers and its checklist (WISE-504) (#520)
+
+Merged 2026-12-01 3:55 am UTC.
+
+The Jira adapter now names the tool for both Atlassian MCP servers (Rovo and `mcp-atlassian`), so an agent on either one can follow it. Jira is marked partly tested; labels, comment writes and a Canceled transition are still unchecked.
+
 ## 2026-12-01 support several Jira projects, each with its own status map (WISE-503) (#519)
 
 Merged 2026-12-01 3:20 am UTC.
