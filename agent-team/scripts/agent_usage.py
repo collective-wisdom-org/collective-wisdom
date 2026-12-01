@@ -471,7 +471,7 @@ def codex_total(info):
     t = info.get("total_token_usage") if isinstance(info, dict) else None
     if not isinstance(t, dict):
         return None
-    return {k: v if isinstance(v, int) and not isinstance(v, bool) else 0 for k, v in t.items()}
+    return {k: max(v, 0) if isinstance(v, int) and not isinstance(v, bool) else 0 for k, v in t.items()}
 
 
 def read_codex_session(path):

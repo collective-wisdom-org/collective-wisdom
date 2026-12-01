@@ -485,6 +485,8 @@ TURN = lambda m: cx(T0, "turn_context", model=m)
         # a model with no price, or no turn_context, keeps its tokens and has no dollars
         ([TURN(GPT), cx_tok(T0, 1_000_000)], [(GPT, 1_000_000, None)]),
         ([cx_tok(T0, 1_000_000)], [(None, 1_000_000, None)]),
+        # a negative field counts as 0, so it cannot lower the tokens or the cost
+        ([TURN(OPUS), cx_tok(T0, 1_000_000, out=-500_000)], [(OPUS, 1_000_000, 4.0)]),
         # the line Codex is still writing is skipped
         ([TURN(OPUS), cx_tok(T0, 1_000_000), '{"timestamp": "2026-11-01T10:3', ""], [(OPUS, 1_000_000, 4.0)]),
         # a line nested too deep for the JSON parser is skipped too

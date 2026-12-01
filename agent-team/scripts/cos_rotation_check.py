@@ -342,7 +342,7 @@ def codex_session():
                 meta = json.loads(fh.readline()).get("payload")
             if os.path.realpath(meta["cwd"]) == os.path.realpath(ROOT) and isinstance(meta["id"], str) and re.fullmatch(r"[A-Za-z0-9-]{1,80}", meta["id"]):
                 return meta["id"]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):
             continue
     return None
 
