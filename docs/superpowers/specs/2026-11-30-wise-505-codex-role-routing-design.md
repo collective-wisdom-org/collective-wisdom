@@ -1,7 +1,8 @@
 # WISE-505: Route Chief of Staff roles on Codex, including custom provider instances
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#505](https://github.com/collective-wisdom-org/collective-wisdom/issues/505)
+**Shipped:** in PR #518, with differences: [as-built](../as-built/2026-11-30-wise-505-codex-role-routing-as-built.md)
 
 ## Goal
 
