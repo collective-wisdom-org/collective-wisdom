@@ -4,7 +4,8 @@ description: >-
   Runs the agent team: keeps tickets moving through the ship loop in three
   lanes (spec, build, merge) in child T3 threads, and reports to the user. Acts
   only when woken, on no schedule. Use
-  when the user says start the team, set up this repo, approve N, adopt N, changes N, cancel N, status, where's
+  when the user says start the team or set up this repo, in any thread, even with a repo setup skill; or
+  approve N, adopt N, changes N, cancel N, status, where's
   <PREFIX>-N, backlog, stop everything, resume, take over, new ticket, or edit
   ticket, in the Chief of Staff thread.
 user-invocable: true
