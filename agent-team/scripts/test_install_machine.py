@@ -62,8 +62,8 @@ STUBS = {  # list output, install command, update command, list output after an 
 }
 
 
-def install(cw, home, *args, claude="installed"):
-    """Runs install.sh with a stub claude first on PATH, so no test reaches a real one. In "missing" mode a PATH folder holding a real claude is dropped and its other programs are linked into the stub folder."""
+def install(cw, home, *args, claude="installed", env=None):
+    """Runs install.sh with a stub claude first on PATH, so no test reaches a real one. CODEX_HOME is dropped from the inherited environment; pass env to set it. In "missing" mode a PATH folder holding a real claude is dropped and its other programs are linked into the stub folder."""
     stub = home.parent / "stub-bin"
     shutil.rmtree(stub, ignore_errors=True)
     stub.mkdir()
@@ -80,7 +80,7 @@ def install(cw, home, *args, claude="installed"):
     else:
         (stub / "claude").write_text(STUB.format(list=STUBS[claude][0], install=STUBS[claude][1], update=STUBS[claude][2], after=STUBS[claude][3]))
         (stub / "claude").chmod(0o755)
-    r = subprocess.run(["bash", str(cw / "install.sh"), *args], env={**os.environ, "HOME": str(home), "PATH": os.pathsep.join([str(stub), *path])}, capture_output=True, text=True)
+    r = subprocess.run(["bash", str(cw / "install.sh"), *args], env={**{k: v for k, v in os.environ.items() if k != "CODEX_HOME"}, "HOME": str(home), "PATH": os.pathsep.join([str(stub), *path]), **(env or {})}, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -206,6 +206,40 @@ def test_instruction_block_is_replaced_and_outside_text_stays(world):
     (home / ".claude/CLAUDE.md").write_text(f"mine above\n\n{BEGIN}\nold text\n{END}\n\nmine below\n")
     assert install(cw, home)[0] == 0
     assert (home / ".claude/CLAUDE.md").read_text() == f"mine above\n\n{BEGIN}\nTeam text v1.\n{END}\n\nmine below\n"
+
+
+# name, CODEX_HOME for a test home and a folder outside it (the folder is made first, except for "missing" and "relative"), whether the block lands there, a TODO substring (None: no TODO)
+CODEX_HOMES = [
+    ("unset", lambda h, o: None, False, None),
+    ("same as ~/.codex", lambda h, o: str(h / ".codex"), False, None),
+    ("a link to ~/.codex", lambda h, o: str(h / "gw-link"), False, None),
+    ("an existing folder under home", lambda h, o: str(h / ".config/gw"), True, None),
+    ("a missing folder under home", lambda h, o: str(h / ".config/nope"), False, "the folder does not exist"),
+    ("a folder outside home", lambda h, o: str(o), False, "outside"),
+    ("a relative path", lambda h, o: "rel/gw", False, "not absolute"),
+]
+
+
+@pytest.mark.parametrize("name, value, written, todo", CODEX_HOMES, ids=[c[0] for c in CODEX_HOMES])
+def test_codex_home_gets_the_block_only_for_an_existing_folder_under_home(world, tmp_path, name, value, written, todo):
+    cw, home = world
+    outside = tmp_path / "outside"
+    for d in (home / ".codex", home / ".config/gw", outside):
+        d.mkdir(parents=True)
+    (home / "gw-link").symlink_to(home / ".codex")
+    codex_home = value(home, outside)
+    env = {"CODEX_HOME": codex_home} if codex_home else {}
+    rc, out = install(cw, home, env=env)
+    assert rc == 0, out
+    assert ("CODEX_HOME" in out) == (todo is not None) and (todo is None or todo in out)
+    assert (home / ".codex/AGENTS.md").read_text() == f"{BEGIN}\nTeam text v1.\n{END}\n"
+    for d in (home / ".config/gw", outside, tmp_path / "rel", home / ".config/nope"):
+        assert (d / "AGENTS.md").exists() == (written and codex_home == str(d))
+    assert not (home / ".config/nope").exists()
+    if written:
+        before = tree(home)
+        rc, out = install(cw, home, env=env)
+        assert rc == 0 and "Done: 0 change(s)" in out and tree(home) == before
 
 
 def test_linked_worktree_is_refused_and_dry_run_writes_nothing(world, tmp_path):

@@ -318,6 +318,27 @@ machine_install() {
       invalid) MTODOS+=("Fix ~/$f by hand: it could not be read as text, or it has one collective-wisdom marker comment without the other, so it was left alone.") ;;
     esac
   done
+  # A Codex gateway reads $CODEX_HOME/AGENTS.md, not ~/.codex/AGENTS.md: write the block there too, for an existing folder under $HOME only.
+  if [ -n "${CODEX_HOME:-}" ]; then
+    ch="${CODEX_HOME%/}"; cx="$HOME/.codex"; hr="$(cd "$HOME" && pwd -P)"
+    [ -d "$ch" ] && ch="$(cd "$ch" && pwd -P)"
+    [ -d "$cx" ] && cx="$(cd "$cx" && pwd -P)"
+    if [ "${CODEX_HOME#/}" = "$CODEX_HOME" ]; then
+      MTODOS+=("Add the agent team instruction to \$CODEX_HOME/AGENTS.md by hand, or rerun with CODEX_HOME set to an absolute path under your home folder: CODEX_HOME is \"$CODEX_HOME\", which is not absolute.")
+    elif [ "$ch" = "$cx" ] || [ "${CODEX_HOME%/}" = "$HOME/.codex" ]; then :
+    elif [ "${ch#"$hr"/}" = "$ch" ] && [ "${ch#"$HOME"/}" = "$ch" ]; then
+      MTODOS+=("Add the agent team instruction to $CODEX_HOME/AGENTS.md by hand, or rerun with CODEX_HOME set to a folder under your home folder: it is outside $HOME, and the installer writes only under your home folder.")
+    elif [ ! -d "$ch" ]; then
+      MTODOS+=("Create $CODEX_HOME and rerun with CODEX_HOME set to it, or add the agent team instruction to its AGENTS.md by hand: the folder does not exist, and the installer creates no folders outside its own paths.")
+    else
+      f="${CODEX_HOME%/}/AGENTS.md"
+      status="$(mpython block "$f" "$ROOT/agent-team/templates/machine-instruction.md")"
+      case "$status" in
+        added|created|updated) msay "$status  $(tilde "$f") (agent team instruction)"; MCHANGED=$((MCHANGED + 1)) ;;
+        invalid) MTODOS+=("Fix $(tilde "$f") by hand: it could not be read as text, or it has one collective-wisdom marker comment without the other, so it was left alone.") ;;
+      esac
+    fi
+  fi
   status="$(mpython rule "$HOME/.cursor/rules/collective-wisdom.mdc" "$ROOT/agent-team/templates/machine-instruction.md")"
   case "$status" in
     created|updated) msay "$status  ~/.cursor/rules/collective-wisdom.mdc (agent team instruction)"; MCHANGED=$((MCHANGED + 1)) ;;

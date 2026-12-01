@@ -2,13 +2,15 @@
 
 Read on `set up this repo`, or when startup.md § Setup step 0 says `missing` or `placeholders`. It asks questions, writes `docs/agents/project.md` and the `.agent-team/` `.gitignore` line on a branch, and walks the user through a PR; then the turn ends: no `cos_state.py init`, pass, `ensure-labels`, slot fill or child.
 
+Setup runs in any thread.
+
 `python3 ~/.collective-wisdom/scripts/setup_repo.py`: `status`, `user`, `write`, from the root checkout; its docstring owns flags, facts, `--answers` keys, question guesses and re-run behaviour. `user_md_error` in the facts: show it and stop. Always pass `login`. A value the script rejects: ask for a plainer one.
 
 ## Check the status
 
 `git fetch origin` (for `pinned`), then `setup_repo.py status`:
 
-1. Not at the root checkout on `target`: stop and tell the user.
+1. Not at the root checkout on `target`: stop; tell the user to say `set up this repo` in a T3 thread on the root checkout. The thread that later says `start the team` becomes the Chief of Staff thread.
 2. `repo` null (origin is not a recognised GitHub URL): stop; say to fix it with `git remote add origin <url>` or `git remote set-url origin <url>`, then `set up this repo` again.
 3. `missing` or `placeholders: <rows>`: settle the login (question 1), check for an open setup PR (walk-through step 1; the repo's own: stop, no more questions), then ask. `set`: § Set up again.
 
