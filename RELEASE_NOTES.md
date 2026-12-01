@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 require Python 3.10 and say so when python3 is older (WISE-510) (#514)
+
+Merged 2026-12-01 12:37 am UTC.
+
+`./install.sh` now checks that `python3` is 3.10 or newer and stops with one readable line if it is older or missing. If you were on the macOS system Python 3.9, install a newer one (for example `brew install python@3.12`) and put it first on `PATH` as `python3`.
+
 ## 2026-12-01 fill first setup from status facts (WISE-511) (#515)
 
 Merged 2026-12-01 12:36 am UTC.
