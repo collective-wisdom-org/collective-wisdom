@@ -13,7 +13,7 @@ Run these and edit `jira.md` to match. A ticked line names the server, site type
 - [ ] `searchJiraIssuesUsingJql` accepts a field list. Open: Rovo never run.
 - [x] `jira_get_transitions` returns target statuses, not only transition names. mcp-atlassian, Jira Cloud, 2026-11-30 (#504).
 - [ ] `listJiraIssueTransitions` returns target statuses, not only transition names. Open: Rovo never run.
-- [ ] The status map matches the project's workflow. Open: the transition to Done is proven (mcp-atlassian, Jira Cloud, 2026-11-30 (#504)); the other five states need the same site, not run in #504; no Jira site or Atlassian MCP is reachable from this build.
+- [ ] The status map matches the project's workflow. Open: the transition to Done is proven (mcp-atlassian, Jira Cloud, 2026-11-30, #504); the other five states need the same site and were not run; no Jira site or Atlassian MCP is reachable from this build.
 - [x] `parent = KEY` finds the children of an epic. mcp-atlassian, Jira Cloud, 2026-11-30 (#504).
 - [x] `jira_create_issue_link` direction for `Blocks` is as described (outward is the blocker). mcp-atlassian, Jira Cloud, 2026-11-30 (#504).
 - [ ] `createJiraIssueLink` direction for `Blocks` is as described. Open: Rovo never run.

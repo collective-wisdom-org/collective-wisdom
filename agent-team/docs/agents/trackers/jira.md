@@ -1,12 +1,12 @@
 # Jira adapter
 
-**Partly tested.** One run on Jira Cloud with `mcp-atlassian` (2026-11-30, [#504](https://github.com/collective-wisdom-org/collective-wisdom/issues/504)); `jira-reference.md` § Assumptions to check says which steps it proved and which are open. The Rovo tool names come from Atlassian's published page (`https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/`, checked 2026-11-03) and have never been run. The `mcp-atlassian` argument shapes come from its source (`sooperset/mcp-atlassian`, commit `29518e3`), not a live session; if your server lists different names or shapes, adjust. Do not advertise Jira as fully supported until the open lines in the checklist are done.
+**Partly tested.** One run on Jira Cloud with `mcp-atlassian` (2026-11-30, [#504](https://github.com/collective-wisdom-org/collective-wisdom/issues/504)); `jira-reference.md` § Assumptions to check lists what it proved and what is open. The Rovo tool names come from Atlassian's published page (`https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/`, checked 2026-11-03) and have never been run. The `mcp-atlassian` argument shapes come from its source (`sooperset/mcp-atlassian`, commit `29518e3`); if your server lists different names or shapes, adjust. Do not advertise Jira as fully supported until the open checklist lines are done.
 
-How each operation in [README.md](README.md) runs on Jira, through either Atlassian MCP server: the Atlassian Rovo MCP (v2) or `mcp-atlassian`. Use whichever is connected. `<TEAM>` is the Jira projects named by `Jira project key` in `project.md`.
+How each operation in [README.md](README.md) runs on Jira, through the Atlassian Rovo MCP (v2) or `mcp-atlassian`, whichever is connected. `<TEAM>` is the Jira projects named by `Jira project key` in `project.md`.
 
 ## Tools
 
-Each operation names its call, then the tool on each server: `call` (`RovoTool` / `mcp_atlassian_tool`).
+Each operation names the call, then its tool on each server: `call` (`RovoTool` / `mcp_atlassian_tool`).
 
 | Call | Rovo | `mcp-atlassian` |
 |---|---|---|
@@ -24,7 +24,7 @@ Each operation names its call, then the tool on each server: `call` (`RovoTool` 
 
 Rovo v2 lists only its "Primary" tools by default; the rest go through `discover` and `executeRead` / `executeWrite`. Not Primary: `listJiraIssueTransitions`, `listJiraIssueLinkTypes`, `createJiraIssueLink`, `listJiraIssueComments`, `getJiraIssueTypeMetaWithFields`.
 
-**Deferred tools.** A host may defer MCP tools, writes most often, so a tool missing from the first list is not proof it does not exist. Before concluding a write is impossible, search for that tool by its exact name (for example `jira_transition_issue`, or the host's prefixed form `mcp__<server>__jira_transition_issue`). Still missing after that search: `mcp-atlassian` may run with `READ_ONLY_MODE` or a tool filter (`ENABLED_TOOLS`, `TOOLSETS`). Stop and report which tool is missing. Never work around it, for example with a REST call.
+**Deferred tools.** A host may defer MCP tools, writes most often, so a tool missing from the first list may still exist. Before concluding a write is impossible, search for it by exact name (for example `jira_transition_issue`, or the prefixed form `mcp__<server>__jira_transition_issue`). Still missing after that search: `mcp-atlassian` may run with `READ_ONLY_MODE` or a tool filter (`ENABLED_TOOLS`, `TOOLSETS`). Stop and report which tool is missing. Never work around it, for example with a REST call.
 
 ## `project.md` rows
 
@@ -83,11 +83,11 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `read-comments`
 
-`comments` (`listJiraIssueComments` / `jira_get_issue`) with the key. On `mcp-atlassian`, `jira_get_issue` with `comment_limit` (up to 100); the comments come inline with the issue.
+`comments` (`listJiraIssueComments` / `jira_get_issue`) with the key. On `mcp-atlassian`, `comment_limit` (up to 100) sets how many come inline.
 
 ### `create-ticket`
 
-`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_search_fields`, the latter only for a custom field) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. On `mcp-atlassian`, `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`, and `labels`, `priority` and `parent` go in `additional_fields`. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog.
+`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_search_fields`, the latter only for a custom field) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`; `labels`, `priority` and `parent` go in `additional_fields`. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog.
 
 ### `edit-description`
 
@@ -99,7 +99,7 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `add-label`
 
-`get` (`getJiraIssue` / `jira_get_issue`) for `labels`, then `edit` (`editJiraIssue` / `jira_update_issue`) with the update form that adds one label (a tool that takes only a full `labels` list: the current list plus the new name). `jira_update_issue` takes only the full `labels` list in `fields`.
+`get` (`getJiraIssue` / `jira_get_issue`) for `labels`, then `edit` (`editJiraIssue` / `jira_update_issue`) with the update form that adds one label (a tool that takes only a full `labels` list: the current list plus the new name). `jira_update_issue` takes the full `labels` list in `fields`.
 
 ### `remove-label`
 
@@ -111,11 +111,11 @@ The same, removing one name (on `jira_update_issue`, the current list minus that
 
 ### `comment`
 
-`comment` (`addOrEditJiraIssueComment` / `jira_add_comment`) with the key and the text. `jira_add_comment` takes Markdown and the server converts it (to ADF on Cloud). Rovo's format is an open line in `jira-reference.md`.
+`comment` (`addOrEditJiraIssueComment` / `jira_add_comment`) with the key and the text. `jira_add_comment` takes Markdown, converted to ADF on Cloud. Rovo's format is an open line in `jira-reference.md`.
 
 ### `set-parent`
 
-`edit` (`editJiraIssue` / `jira_update_issue`) with the `parent` field set to the epic's key. On `mcp-atlassian` Cloud that is `jira_update_issue` with `parent`; on Server or Data Center use `jira_link_to_epic`.
+`edit` (`editJiraIssue` / `jira_update_issue`) with the `parent` field set to the epic's key. On `mcp-atlassian` Server or Data Center use `jira_link_to_epic`.
 
 ### `list-children`
 
@@ -123,7 +123,7 @@ The same, removing one name (on `jira_update_issue`, the current list minus that
 
 ### `set-blocked-by`
 
-`link types` (`listJiraIssueLinkTypes` / `jira_get_link_types`) to confirm the `Blocks` type, then `link` (`createJiraIssueLink` / `jira_create_issue_link`) with that type, the blocker as outward issue and the blocked ticket as inward issue (`link_type`, `outward_issue_key` and `inward_issue_key` on `mcp-atlassian`). Check the blocker is not Canceled first.
+`link types` (`listJiraIssueLinkTypes` / `jira_get_link_types`) to confirm the `Blocks` type, then `link` (`createJiraIssueLink` / `jira_create_issue_link`) with that type, the blocker as outward issue and the blocked ticket as inward issue (`link_type`, `outward_issue_key`, `inward_issue_key` on `mcp-atlassian`). Check the blocker is not Canceled first.
 
 ### `set-related`
 
