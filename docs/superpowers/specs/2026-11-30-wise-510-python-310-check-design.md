@@ -1,7 +1,8 @@
 # WISE-510: Require Python 3.10 and say so when python3 is older
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#510](https://github.com/collective-wisdom-org/collective-wisdom/issues/510)
+**Shipped:** in PR #514, as specified
 
 ## Goal
 
