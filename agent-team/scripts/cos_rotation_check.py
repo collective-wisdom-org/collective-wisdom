@@ -21,8 +21,9 @@ then ends "; reset never confirmed". The line is "rotate: size 231k >= 220k; mod
 Triggers: a context of SIZE_CAP (220k) or more, which ignores the quiet-turn rule; a skill change (the current skill commit differs from
 state's skillCommit) or a newer agent-gantt plugin than ganttPluginVersion, each only on the merge target branch and in a quiet turn. A turn is
 quiet when no ticket is in a `*-queued` stage, lastRelayAt is absent or QUIET_RELAY_MIN (10) or more minutes old, and lastResetAt is absent or
-QUIET_RESET_MIN (60) or more minutes old. A null or not-full-sha skillCommit saves the sha and never resets. Codex has no RESET_MODES entry:
-mode none, so no rotate:, no size trigger and no skill-change reset. RESET_MODES goes with the "Context reset" row of docs/compatibility.md.
+QUIET_RESET_MIN (60) or more minutes old. A null or not-full-sha skillCommit saves the sha and never resets. Codex has no RESET_MODES entry
+on purpose: mode none, so no rotate:, no size trigger and no skill-change reset, until a hand reset of a Codex Chief of Staff is recorded (G28);
+its size is still read and printed. RESET_MODES goes with the "Context reset" row of docs/compatibility.md.
 The plugin trigger reads only mods/agent-gantt/.claude-plugin/plugin.json of the clone (never runs claude) and fires when its version
 is newer than ganttPluginVersion in state (gantt_plugin.py's compare; an equal or older clone does not fire). It works like the skill change (merge target branch, quiet turn; otherwise
 "ok (plugin change waits: <why>)"); a skill change on the same turn wins the line. It is off when ganttPluginVersion is null or
@@ -37,6 +38,11 @@ Cursor writes a run's usage only when the run ends, so the take-over turn has no
 chiefThreadId) it saves takeoverContext {"threadId", "tokens": null, "turn": N}, N the newest run, and the line ends
 "; take-over context pending (turn N)". A later plain check (not --hook, which stays read-only) reads run N; once it has usage it
 saves {"threadId", "tokens"} (no turn) and the line ends "; take-over context=<K>k (turn N)". Until then nothing changes.
+With no $CLAUDE_CODE_SESSION_ID and state's chiefProvider.provider "codex", plain mode reads the size from Codex's rollout file instead: the session
+is $CODEX_THREAD_ID when Codex sets it, else the newest rollout under the Codex home whose cwd is the root checkout and that changed in the last 2 minutes.
+That id is saved as chiefSessionId and the size is the latest request's input tokens (agent_usage.codex_context): "ok (no reset on codex; context=<N>k)".
+No session found, or none with usage yet, prints "ok (no reset on codex; size unknown)" and exits 0. Codex writes its usage as it goes, so --record-takeover
+saves takeoverContext from that size at once, with no pending step. There is no Codex Stop hook: --hook is unchanged.
 install.sh registers --hook as the Stop hook in ~/.claude/settings.json (Claude Code) and ~/.cursor/hooks.json (Cursor).
 --hook is silent in a repo with no docs/agents/project.md, when ~/.collective-wisdom/scripts/cos_rotation_check.py exists and is another file, and unless the session is the Chief of Staff's.
 It reads Claude Code's Stop payload (session_id equals chiefSessionId, stop_hook_active false) and blocks the stop with
@@ -55,8 +61,8 @@ take-over context text adds the Cleanup line for a reset that did not shrink the
 --reset-steps <mode> prints the reset steps (gantt_plugin.py first, then the reset for the mode) and exits 0: the exit-2 item-count fallback uses it.
 --pass take-over|resume (with --next; --record-takeover implies take-over) ends the `next:` text with the one-line report that closes the take-over
 (`Take-over done. ...`) or resume (`Resumed. ...`) pass, PASS_REPORT below, so the last call of the pass carries it.
-COS_STATE_FILE, COS_PROJECTS_DIR, COS_CURSOR_PROJECTS_DIR and COS_T3_DB override the state file, the Claude Code transcripts
-directory, the Cursor projects directory (~/.cursor/projects) and the T3 store.
+COS_STATE_FILE, COS_PROJECTS_DIR, COS_CURSOR_PROJECTS_DIR, COS_CODEX_HOME and COS_T3_DB override the state file, the Claude Code transcripts
+directory, the Cursor projects directory (~/.cursor/projects), the Codex home ($CODEX_HOME, else ~/.codex) and the T3 store.
 """
 
 import argparse
@@ -103,7 +109,8 @@ QUIET_RELAY_MIN = 10
 QUIET_RESET_MIN = 60
 RESET_HOLD_MIN = 10
 # Reset mode per provider (T3's providerInstanceId, as chiefProvider.provider in state holds it): reset, reset-scheduled,
-# compact or none. A provider missing here is none. Change together with docs/compatibility.md's "Context reset (rotation check)" row.
+# compact or none. A provider missing here is none. Codex is missing on purpose: no hand reset of a Codex Chief of Staff is recorded (G28),
+# so its size is read but never triggers. Change together with docs/compatibility.md's "Context reset (rotation check)" row.
 RESET_MODES = {"claudeAgent": "reset", "cursor": "reset"}
 PLUGIN_JSON = "mods/agent-gantt/.claude-plugin/plugin.json"
 SKILL_PATHS = [
@@ -303,6 +310,43 @@ def read_context(sid=None, cursor=False):
     return int(m.group(1)), started
 
 
+def read_codex_context(sid):
+    """(tokens, start time) of Codex session sid from its rollout; (None, None) when there is no session, rollout or usage yet,
+    since no reset on Codex hangs on the size."""
+    try:
+        return load_module("agent_usage").codex_context(codex_home(), sid) or (None, None)
+    except LookupError:
+        return None, None
+
+
+def codex_home():
+    return Path(os.environ.get("COS_CODEX_HOME") or os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def codex_session():
+    """The Chief of Staff's Codex session id: $CODEX_THREAD_ID, else the newest rollout of the root checkout changed in the last 2 minutes, or None."""
+    thread = os.environ.get("CODEX_THREAD_ID")
+    if thread and re.fullmatch(r"[A-Za-z0-9-]{1,80}", thread):
+        return thread
+    now, fresh = time.time(), []
+    for f in load_module("agent_usage").codex_rollouts(codex_home()):
+        try:
+            m = f.stat().st_mtime
+        except OSError:
+            continue
+        if 0 <= now - m <= CURSOR_FRESH_SECONDS:
+            fresh.append((m, f))
+    for _, f in sorted(fresh, reverse=True):
+        try:
+            with open(f, errors="replace") as fh:
+                meta = json.loads(fh.readline()).get("payload")
+            if os.path.realpath(meta["cwd"]) == os.path.realpath(ROOT):
+                return meta["id"]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return None
+
+
 def bare(cid):
     """A Cursor conversation id without the `agent-` prefix that sessions started from T3 Code carry in their folder name."""
     return cid[6:] if isinstance(cid, str) and cid.startswith("agent-") else cid
@@ -358,10 +402,10 @@ def takeover_cursor(state, sid, record, context):
     return (None, "") if not got else ({"threadId": chief, "tokens": got[0]}, f"; take-over context={k(got[0])} (turn {turn})")
 
 
-def check(state, record=False, sid=None, cursor=False, fill=False):
-    """(line, takeoverContext to save or None). Raises Unreadable. cursor: sid is a Cursor conversation id.
+def check(state, record=False, sid=None, cursor=False, fill=False, codex=False):
+    """(line, takeoverContext to save or None). Raises Unreadable. cursor: sid is a Cursor conversation id. codex: sid is a Codex session id or None.
     fill: on Cursor, use a pending takeoverContext's size once its run has usage; only plain mode saves it."""
-    context = read_context(sid, cursor)[0]
+    context = (read_codex_context(sid) if codex else read_context(sid, cursor))[0]
     tk, suffix = None, ""
     if record and context is not None:
         suffix = f"; take-over context={k(context)}"
@@ -517,11 +561,12 @@ def main(argv=None):
             return 0
         state = read_state(path)
         sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
-        cursor_id = None if sid else cursor_conversation()
-        sid = sid or cursor_id
+        on_codex = not sid and mode_for(state)[1] == "codex"
+        cursor_id = None if sid or on_codex else cursor_conversation()
+        sid = sid or cursor_id or (codex_session() if on_codex else None)
         if sid and sid != state.get("chiefSessionId"):
             save_top(path, chiefSessionId=sid)
-        line, tk = check(state, record=args.record_takeover, sid=sid, cursor=bool(cursor_id), fill=True)
+        line, tk = check(state, record=args.record_takeover, sid=sid, cursor=bool(cursor_id), fill=True, codex=on_codex)
     except Unreadable as e:
         print(f"rotation-check: cannot read {e}")
         return 2

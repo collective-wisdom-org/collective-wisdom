@@ -438,3 +438,136 @@ def test_cursor_context_reads_the_asked_for_turn(tmp_path, turns, turn, want):
     assert agent_usage.cursor_latest_turn(tmp_path, "agent-1") == max(t[0] for t in turns)  # running turns count
     with pytest.raises(LookupError):
         agent_usage.cursor_latest_turn(tmp_path, "agent-9")
+
+
+def cx(ts, kind, **payload):
+    """One Codex rollout line: session_meta, turn_context or event_msg."""
+    return json.dumps({"timestamp": ts, "type": "event_msg" if kind in ("user_message", "token_count") else kind, "payload": {"type": kind, **payload}})
+
+
+def cx_meta(cwd, sid="s1"):
+    return json.dumps({"timestamp": T0, "type": "session_meta", "payload": {"id": sid, "cwd": cwd, "timestamp": T0}})
+
+
+def cx_tok(ts, inp=0, cached=0, write=0, out=0, reasoning=0, last=None):
+    """A token_count event whose running total is the given kinds; last is last_token_usage.input_tokens."""
+    total = {"input_tokens": inp, "cached_input_tokens": cached, "cache_write_input_tokens": write, "output_tokens": out, "reasoning_output_tokens": reasoning}
+    return cx(ts, "token_count", info={"total_token_usage": total, "last_token_usage": {"input_tokens": last if last is not None else inp}})
+
+
+def cx_home(tmp_path, cwd, lines, sid="s1", archived=False):
+    """Write one rollout under a fake Codex home and return the home."""
+    home = tmp_path / "codex"
+    folder = home / "archived_sessions" if archived else home / "sessions" / "2026" / "11" / "01"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"rollout-2026-11-01T10-00-00-{sid}.jsonl").write_text("\n".join([cx_meta(cwd, sid), *lines]))
+    return home
+
+
+CHILD = f"/Users/x/.t3/worktrees/{agent_usage.PROJECT}/t3-aaa"
+ROOTDIR = f"/Users/x/Documents/{agent_usage.PROJECT}"
+GPT = "gpt-6-astra"
+TURN = lambda m: cx(T0, "turn_context", model=m)
+
+
+# Each case is the rollout's lines after session_meta and the (model, billed tokens, dollars or None) of each request it should give.
+@pytest.mark.parametrize(
+    "lines, want",
+    [
+        # kinds: 1.5M input less 0.5M of cache is 1M at $4, 40k out at $20 (reasoning is inside it), 400k read, 100k written: $5.38
+        ([TURN(OPUS), cx_tok(T0, 1_500_000, 400_000, 100_000, 40_000, reasoning=30_000)], [(OPUS, 1_540_000, 5.38)]),
+        # a repeated event, a null info and an info with no total count once; a total that did not grow is skipped
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), cx_tok(T0, 1_000_000), cx(T1, "token_count", info=None), cx(T1, "token_count", info={}), cx_tok(T1, 900_000)], [(OPUS, 1_000_000, 4.0)]),
+        # each request is the change in the running total, priced at the model of the latest turn
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), TURN(GPT), cx_tok(T1, 1_500_000)], [(OPUS, 1_000_000, 4.0), (GPT, 500_000, None)]),
+        # a model with no price, or no turn_context, keeps its tokens and has no dollars
+        ([TURN(GPT), cx_tok(T0, 1_000_000)], [(GPT, 1_000_000, None)]),
+        ([cx_tok(T0, 1_000_000)], [(None, 1_000_000, None)]),
+        # the line Codex is still writing is skipped
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), '{"timestamp": "2026-11-01T10:3', ""], [(OPUS, 1_000_000, 4.0)]),
+    ],
+)
+def test_read_codex_requests(tmp_path, lines, want):
+    s = agent_usage.read_codex(cx_home(tmp_path, CHILD, lines))[0]
+    assert [(m, n, p and round(sum(p.values()), 2)) for _, m, _, p, n, _ in s["runs"]] == want
+
+
+def test_read_codex_skips_other_projects_and_reads_archives_once(tmp_path):
+    home = cx_home(tmp_path, "/Users/x/other-app", [TURN(OPUS), cx_tok(T0, 1000)], "s1")
+    cx_home(tmp_path, ROOTDIR, [TURN(OPUS), cx_tok(T0, 1000)], "s2", archived=True)
+    cx_home(tmp_path, ROOTDIR, [TURN(OPUS), cx_tok(T0, 1000)], "s2")
+    assert [(s["id"], s["root"]) for s in agent_usage.read_codex(home)] == [("s2", True)]
+
+
+BRANCH = "Branch: feat/cw-57-foo. Create it yourself."
+CODEX_UNREADABLE = "cost unknown (cannot read a Codex session; $4.00 priced), 1.0M tokens, spec $4.00 / build $0.00 / merge $0.00, 1 child run, wall 0h 00m"
+
+
+# lines are a rollout in this project's worktree (cwd "git": one whose branch only git knows; "root": the root checkout).
+@pytest.mark.parametrize(
+    "cwd, lines, bad, want",
+    [
+        # a relay puts the second request in build; a priced model gives dollars
+        ("wt", [cx(T0, "user_message", message=BRANCH), TURN(OPUS), cx_tok(T0, 1_000_000), cx(T1, "user_message", message="CHIEF OF STAFF: the user approved the spec"), cx_tok(T1, 1_500_000)], False,
+         "cost $6.00 API-equivalent, Codex $6.00, 1.5M tokens, spec $4.00 / build $2.00 / merge $0.00, 1 child run, wall 0h 30m"),
+        ("git", [cx(T0, "user_message", message="go"), TURN(OPUS), cx_tok(T0, 1_000_000)], False,
+         "cost $4.00 API-equivalent, Codex $4.00, 1.0M tokens, spec $4.00 / build $0.00 / merge $0.00, 1 child run, wall 0h 00m"),
+        ("wt", [cx(T0, "user_message", message=[{"type": "input_text", "text": BRANCH}]), TURN(OPUS), cx_tok(T0, 1_000_000)], False,
+         "cost $4.00 API-equivalent, Codex $4.00, 1.0M tokens, spec $4.00 / build $0.00 / merge $0.00, 1 child run, wall 0h 00m"),
+        # GPT has no price: the cost is unknown, not zero
+        ("wt", [cx(T0, "user_message", message=BRANCH), TURN(GPT), cx_tok(T0, 1_000_000)], False,
+         f"cost unknown (no price for {GPT}; $0.00 priced), 1.0M tokens, spec $0.00 / build $0.00 / merge $0.00, 1 child run, wall 0h 00m"),
+        # a rollout that cannot be read may hold this ticket's work
+        ("wt", [cx(T0, "user_message", message=BRANCH), TURN(OPUS), cx_tok(T0, 1_000_000)], True, CODEX_UNREADABLE),
+        # another ticket's branch, a root session and an unreadable rollout with no ticket session are not this ticket
+        ("wt", [cx(T0, "user_message", message="Branch: feat/cw-570-x"), TURN(OPUS), cx_tok(T0, 1_000_000)], False, 2),
+        ("root", [cx(T0, "user_message", message=BRANCH), TURN(OPUS), cx_tok(T0, 1_000_000)], True, 2),
+    ],
+)
+def test_ticket_line_with_codex(tmp_path, capsys, monkeypatch, cwd, lines, bad, want):
+    ws = tmp_path / "worktrees" / agent_usage.PROJECT / "ws"
+    subprocess.run(["git", "init", "-q", "-b", "feat/cw-57-foo", str(ws)], check=True)
+    home = cx_home(tmp_path, {"wt": CHILD, "git": str(ws), "root": ROOTDIR}[cwd], lines)
+    if bad:
+        (home / "sessions" / "2026" / "11" / "01" / "rollout-bad.jsonl").mkdir()  # opening a folder fails
+    monkeypatch.setattr(sys, "argv", ["agent_usage", "--projects", str(tmp_path), "--codex-home", str(home), "--ticket", "CW-57"])
+    if want == 2:
+        with pytest.raises(SystemExit) as e:
+            agent_usage.main()
+        assert e.value.code == 2
+        return
+    agent_usage.main()
+    out, err = capsys.readouterr()
+    assert out.strip() == want
+    assert ("cannot read" in err) == bad
+
+
+def test_window_report_has_codex_rows_and_unpriced_lines(tmp_path, capsys, monkeypatch):
+    home = cx_home(tmp_path, ROOTDIR, [cx(T0, "user_message", message="plan the week"), TURN(OPUS), cx_tok(T0, 1_000_000)], "11112222")
+    cx_home(tmp_path, CHILD, [cx(T0, "user_message", message=BRANCH), TURN(GPT), cx_tok(T0, 2_000_000)], "33334444")
+    argv = ["agent_usage", "--projects", str(tmp_path), "--cursor-projects", str(tmp_path / "none"), "--codex-home", str(home)]
+    monkeypatch.setattr(sys, "argv", argv + ["--since", "2026-11-01T00:00:00Z", "--until", "2026-11-02T00:00:00Z"])
+    agent_usage.main()
+    out = capsys.readouterr().out
+    assert next(ln for ln in out.splitlines() if ln.startswith("root codex")).split()[:5] == ["root", "codex", "11112222", "plan", "the"]
+    assert "not priced: gpt-6-astra 1 runs, 2.0M tokens" in out
+
+
+# (tokens, started) of the session's latest request: last_token_usage.input_tokens, not the running total
+@pytest.mark.parametrize(
+    "session, lines, want",
+    [
+        ("s1", [cx_tok(T0, 50_000, last=50_000), cx_tok(T1, 120_000, last=70_000)], (70_000, agent_usage.parse_ts(T0))),
+        ("s1", [cx_tok(T0, 50_000, last=50_000), cx(T1, "token_count", info=None)], (50_000, agent_usage.parse_ts(T0))),
+        ("s1", [cx(T0, "user_message", message="hi"), cx(T0, "token_count", info=None)], None),  # no usage yet
+        ("s2", [cx_tok(T0, 50_000)], LookupError),  # no rollout of that session
+        ("../s1", [cx_tok(T0, 50_000)], LookupError),
+    ],
+)
+def test_codex_context(tmp_path, session, lines, want):
+    home = cx_home(tmp_path, ROOTDIR, lines)
+    if want is LookupError:
+        with pytest.raises(LookupError):
+            agent_usage.codex_context(home, session)
+    else:
+        assert agent_usage.codex_context(home, session) == want

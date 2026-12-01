@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""API-equivalent cost of the agent team, read from Claude Code transcripts and Cursor's run store.
+"""API-equivalent cost of the agent team, read from Claude Code transcripts, Cursor's run store and Codex rollouts.
 
 Usage:
-    ~/.collective-wisdom/scripts/agent_usage.py [--since ISO] [--until ISO] [--projects DIR] [--cursor-projects DIR] [--turns]
+    ~/.collective-wisdom/scripts/agent_usage.py [--since ISO] [--until ISO] [--projects DIR] [--cursor-projects DIR] [--codex-home DIR] [--turns]
     ~/.collective-wisdom/scripts/agent_usage.py [--projects DIR] --context
-    ~/.collective-wisdom/scripts/agent_usage.py [--projects DIR] [--cursor-projects DIR] --ticket <PREFIX>-N
+    ~/.collective-wisdom/scripts/agent_usage.py [--projects DIR] [--cursor-projects DIR] [--codex-home DIR] --ticket <PREFIX>-N
     ~/.collective-wisdom/scripts/agent_usage.py [--cursor-projects DIR] --cursor-agent <agent id>
 
 --since and --until are ISO 8601 UTC times (default: the last 24 hours).
 --projects defaults to ~/.claude/projects, --cursor-projects to ~/.cursor/projects (a missing dir means no
-Cursor runs). Read-only: the report writes nothing, and each Cursor sdk-agent-store/*/index.db opens read-only (SQLite may add empty -shm and -wal files beside it).
+Cursor runs), --codex-home to $CODEX_HOME, else ~/.codex (a missing dir means no Codex runs). Read-only: the report writes nothing, and each Cursor sdk-agent-store/*/index.db opens read-only (SQLite may add empty -shm and -wal files beside it).
 Cursor runs are priced from prices.json by model family: input minus cache tokens, output, cache read and the
 5 minute cache write rate. A Cursor run on a model with no price is unpriced: its tokens count, its dollars do not.
+Codex runs are priced the same way, from the rollouts under the Codex home (sessions/*/*/*/rollout-*.jsonl and archived_sessions/rollout-*.jsonl):
+each token_count event's change in total_token_usage is one request (a repeated event or a total that did not grow counts once or not at all),
+priced at the model of the latest turn_context. Reasoning tokens are part of output_tokens. A Codex rollout whose session_meta cwd has no path
+part equal to PROJECT is skipped, and a line that is not JSON (the one Codex is still writing) is skipped. GPT has no price in prices.json.
 --turns adds, per root-checkout session, its request count, its largest context
 (prompt tokens in one request), its start ctx (largest context before the session's
 first user message after the first request) and its average cost per request. Subagents are not counted.
@@ -22,13 +26,13 @@ is unset or the session has no transcript or no requests.
 --ticket prints one line for that ticket's child threads: "cost $X API-equivalent,
 N.NM tokens, spec $a / build $b / merge $c, K child runs, wall Hh MMm". It reads only
 worktree sessions with a git branch <head><prefix>-N or <head><prefix>-N-..., where <head> is a head of the Branch pattern row, plus their
-subagents, ignores --since and --until, and exits 2 when no Claude Code or Cursor session ran the ticket.
-A Cursor session's branch is the "Branch:" line of its first message, else the git branch of its workspace.
+subagents, ignores --since and --until, and exits 2 when no Claude Code, Cursor or Codex session ran the ticket.
+A Cursor or Codex session's branch is the "Branch:" line of its first message, else the git branch of its workspace (cwd).
 When the user's user.md sets a positive "Claude subscription API-equivalent usage", the cost reads "cost $X
 API-equivalent (P% of the subscription), ..." with the share of the Claude Code dollars only. When the ticket
-has Cursor runs the cost part adds ", Cursor $Y", and " (Auto at the ceiling rate)" after it when a run was on Auto
-(model "default"; the store does not name the routed model, so prices.json prices Auto at the highest rate of each kind). When any Cursor run on the ticket is unpriced, or a Cursor
-store cannot be read (once the ticket has a session) or a run of the ticket's session cannot be parsed, the line is "cost unknown (no price for <models>[; cannot read a Cursor store]; $X priced),
+has Cursor runs the cost part adds ", Cursor $Y", and " (Auto at the ceiling rate)" after it when a run was on Auto, then ", Codex $Z" when it has Codex runs
+(model "default"; the store does not name the routed model, so prices.json prices Auto at the highest rate of each kind). When any Cursor or Codex run on the ticket is unpriced, or a Cursor
+store or a Codex rollout cannot be read (once the ticket has a session) or a run of the ticket's session cannot be parsed, the line is "cost unknown (no price for <models>[; cannot read a Cursor store][; cannot read a Codex session]; $X priced),
 N.NM tokens, spec ..." and still exits 0.
 --cursor-agent prints one Cursor agent's runs with usage as JSON, {"runs": [{"at": <ms since epoch>, "model": <str or null>,
 "input": n, "output": n, "read": n, "write": n}, ...], "results": ["<final reply>", ...]}, in turn order, for the Cursor gantt hook.
@@ -44,7 +48,9 @@ are grouped by git branch and split into spec, build and merge at the
 "CHIEF OF STAFF:" relays. Prices are list prices per million tokens (see PRICES).
 The last section totals child-thread subagent cost by kind (implementer or review) and model.
 Cursor worktree sessions join the child rows by branch and Cursor root sessions get a "root cursor" row;
-unpriced Cursor runs add "not priced: <model> N runs, M.M tokens" lines. --turns and --context read Claude Code only.
+Codex child sessions join their branch's row and Codex root sessions get a "root codex" row;
+unpriced Cursor and Codex runs add "not priced: <model> N runs, M.M tokens" lines. --turns and --context read Claude Code only.
+codex_context(home, session) is the rotation check's size read: (prompt tokens of the session's latest request, session start), None while it has no usage.
 
 Root rows show the start of each session's first message. Check the output before
 pasting it into a PR or doc.
@@ -428,6 +434,155 @@ def cursor_context(projects, agent, turn=None):
     return tokens // requests, started
 
 
+def codex_home():
+    """The Codex home: $CODEX_HOME, else ~/.codex."""
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def codex_rollouts(home):
+    """Every rollout file under a Codex home: live sessions, then archived ones."""
+    return sorted(home.glob("sessions/*/*/*/rollout-*.jsonl")) + sorted(home.glob("archived_sessions/rollout-*.jsonl"))
+
+
+def codex_text(payload):
+    """The text of a Codex user_message event: `message` as a string, or a list of text blocks in `message` or `content`."""
+    for key in ("message", "content"):
+        m = payload.get(key)
+        if isinstance(m, str):
+            return m
+        if isinstance(m, list):
+            return " ".join(b.get("text", "") for b in m if isinstance(b, dict) and isinstance(b.get("text"), str))
+    return ""
+
+
+def codex_events(f):
+    """The JSON object lines of an open rollout; a line that is not one (a partial last line) is skipped."""
+    for line in f:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            yield d
+
+
+def codex_total(info):
+    """The running total of a token_count event's info as a dict of ints, or None for a null info or one without a total."""
+    t = info.get("total_token_usage") if isinstance(info, dict) else None
+    if not isinstance(t, dict):
+        return None
+    return {k: v if isinstance(v, int) and not isinstance(v, bool) else 0 for k, v in t.items()}
+
+
+def read_codex_session(path):
+    """One rollout as a dict (id, cwd, root, branch, first, relays, runs), or None when it is not this project's.
+
+    Runs are (time, model, family, costs, tokens, time): the change in total_token_usage since the last counted token_count
+    event, priced at the model of the latest turn_context; costs is None when the model has no price. The last item is the
+    stage key stage_at compares with the relays, which are (time, text) of the user messages that start "CHIEF OF STAFF:".
+    Raises OSError when the file cannot be read.
+    """
+    with open(path, errors="replace") as f:
+        head = next(codex_events(f), None)
+        meta = head.get("payload") if head and head.get("type") == "session_meta" else None
+        cwd = meta.get("cwd") if isinstance(meta, dict) else None
+        if not (isinstance(cwd, str) and PROJECT in Path(cwd).parts):
+            return None
+        first, relays, runs, model, prev = None, [], [], None, {}
+        for d in codex_events(f):
+            p = d.get("payload")
+            if not isinstance(p, dict):
+                continue
+            if d.get("type") == "turn_context":
+                model = p.get("model") if isinstance(p.get("model"), str) else model
+                continue
+            if d.get("type") != "event_msg":
+                continue
+            try:
+                at = parse_ts(d["timestamp"])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            if p.get("type") == "user_message":
+                t = codex_text(p)
+                first = t if first is None else first
+                if t.startswith("CHIEF OF STAFF:"):
+                    relays.append((at, t))
+            elif p.get("type") == "token_count":
+                total = codex_total(p.get("info"))
+                if total is None or total.get("input_tokens", 0) + total.get("output_tokens", 0) <= prev.get("input_tokens", 0) + prev.get("output_tokens", 0):
+                    continue
+                delta = {k: max(v - prev.get(k, 0), 0) for k, v in total.items()}
+                prev = total
+                cached, written = delta.get("cached_input_tokens", 0), delta.get("cache_write_input_tokens", 0)
+                paid, n = cursor_costs(family(model), {
+                    "inputTokens": delta.get("input_tokens", 0),
+                    "outputTokens": delta.get("output_tokens", 0),
+                    "cacheReadTokens": cached,
+                    "cacheWriteTokens": written,
+                })
+                runs.append((at, model, family(model), paid, n, at))
+    root = not any("worktrees" in part for part in Path(cwd).parts)
+    branch = None
+    if not root:
+        m = re.search(rf"^Branch:\s*({project_config.branch_heads_re()}[A-Za-z0-9_/-]+)", first or "", re.M)
+        branch = m.group(1) if m else git_branch(cwd)
+    sid = meta.get("id") if isinstance(meta.get("id"), str) else re.sub(r"^rollout-.*?-([0-9a-f-]{36})$", r"\1", Path(path).stem)
+    return {"id": sid, "cwd": cwd, "root": root, "branch": branch, "first": " ".join((first or "").split()), "relays": relays, "runs": runs}
+
+
+def read_codex(home, failed=None):
+    """Codex sessions of this project under a Codex home, one per rollout with a token_count event: dicts as read_codex_session returns.
+
+    A rollout that cannot be read is reported on stderr, skipped and appended to failed. A session id found twice (a rollout
+    that was archived while still listed) counts once.
+    """
+    sessions, seen = [], set()
+    for path in codex_rollouts(home):
+        try:
+            s = read_codex_session(path)
+        except OSError:
+            print(f"agent_usage: cannot read {path}", file=sys.stderr)
+            if failed is not None:
+                failed.append(path)
+            continue
+        if s and s["runs"] and s["id"] not in seen:
+            seen.add(s["id"])
+            sessions.append(s)
+    return sessions
+
+
+def codex_context(home, session):
+    """(tokens, started) of one Codex session, or None when it has no token_count event yet.
+
+    tokens is input_tokens (cache included, the prompt size) of the latest request's last_token_usage; started is the
+    session_meta time in UTC. Raises LookupError when no rollout of the session can be found or read.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", session or ""):
+        raise LookupError(f"{session!r} is not a Codex session id")
+    path = next((p for p in codex_rollouts(home) if p.stem.endswith(f"-{session}")), None)
+    if not path:
+        raise LookupError(f"no Codex rollout for session {session}")
+    tokens, started = None, None
+    try:
+        with open(path, errors="replace") as f:
+            for d in codex_events(f):
+                p = d.get("payload")
+                if not isinstance(p, dict):
+                    continue
+                if d.get("type") == "session_meta" and started is None:
+                    started = parse_ts(p.get("timestamp") or d.get("timestamp")).astimezone(timezone.utc)
+                elif d.get("type") == "event_msg" and p.get("type") == "token_count":
+                    last = p["info"].get("last_token_usage") if isinstance(p.get("info"), dict) else None
+                    n = last.get("input_tokens") if isinstance(last, dict) else None
+                    if isinstance(n, int) and not isinstance(n, bool):
+                        tokens = n
+    except (OSError, ValueError, TypeError, AttributeError):
+        raise LookupError(f"cannot read {path}")
+    if started is None:
+        raise LookupError(f"cannot read {path}")
+    return None if tokens is None else (tokens, started)
+
+
 def start_stage(first):
     """A continuation child's task names the stage it starts in."""
     m = re.search(r"\bTEAM MODE\. CONTINUE\b", first) and re.search(r"Do the (spec|build|merge) stage", first)
@@ -478,17 +633,18 @@ def share(cost, usage):
     return f" ({'<0.01' if 0 < pct < 0.005 else f'{pct:.2f}'}% of the subscription)"
 
 
-def ticket_line(projects, ticket, usage=None, cursor=None):
-    """The --ticket line for a ticket like CW-57, or None when no Claude Code or Cursor worktree session ran its branch.
+def ticket_line(projects, ticket, usage=None, cursor=None, codex=None):
+    """The --ticket line for a ticket like CW-57, or None when no Claude Code, Cursor or Codex worktree session ran its branch.
 
     usage is the subscription's API-equivalent dollars; when set, the cost part also shows the share of the Claude Code part.
-    cursor is the Cursor projects dir.
+    cursor is the Cursor projects dir. codex is the Codex home, codex_home() when None.
     """
     heads = project_config.branch_heads_re()
     own = re.compile(r'"gitBranch":"' + heads + re.escape(ticket.lower()) + r'[-"]')
     mine = re.compile(heads + re.escape(ticket.lower()) + r"(-.*)?", re.I)
     spent = dict.fromkeys(("spec", "build", "merge"), 0.0)
     tokens, runs, times, cursor_runs, cursor_spent, unpriced, failed = 0, 0, [], 0, 0.0, set(), []
+    codex_runs, codex_spent, codex_failed = 0, 0.0, []
     auto = False
     unreadable = False
     for proj in sorted(projects.glob(f"*{PROJECT}*")):
@@ -528,18 +684,36 @@ def ticket_line(projects, ticket, usage=None, cursor=None):
                     spent[stage_at(s["relays"], turn, start_stage(s["first"]))] += sum(paid.values())
                     cursor_spent += sum(paid.values())
                     auto = auto or model == "default"
+    for s in read_codex(codex or codex_home(), codex_failed):
+        if s["root"] or not (s["branch"] and mine.fullmatch(s["branch"])):
+            continue
+        runs += 1
+        codex_runs += 1
+        for at, model, _, paid, n, key in s["runs"]:
+            times.append(at)
+            tokens += n
+            if paid is None:
+                unpriced.add(model or "unknown model")
+            else:
+                spent[stage_at(s["relays"], key, start_stage(s["first"]))] += sum(paid.values())
+                codex_spent += sum(paid.values())
     if not runs:
         return None
     times = [t for t in times if t]
     wall = int((max(times) - min(times)).total_seconds() // 60) if times else 0
     total = sum(spent.values())
     unreadable = unreadable or bool(failed)
-    if unpriced or unreadable:
-        why = ([f"no price for {', '.join(sorted(unpriced))}"] if unpriced else []) + (["cannot read a Cursor store"] if unreadable else [])
+    if unpriced or unreadable or codex_failed:
+        why = (
+            ([f"no price for {', '.join(sorted(unpriced))}"] if unpriced else [])
+            + (["cannot read a Cursor store"] if unreadable else [])
+            + (["cannot read a Codex session"] if codex_failed else [])
+        )
         cost = f"cost unknown ({'; '.join(why)}; ${total:.2f} priced)"
     else:
-        cost = f"cost ${total:.2f} API-equivalent{share(total - cursor_spent, usage)}"
+        cost = f"cost ${total:.2f} API-equivalent{share(total - cursor_spent - codex_spent, usage)}"
         cost += f", Cursor ${cursor_spent:.2f}" * bool(cursor_runs) + " (Auto at the ceiling rate)" * auto
+        cost += f", Codex ${codex_spent:.2f}" * bool(codex_runs)
     return (
         f"{cost}, {tokens / 1e6:.1f}M tokens, "
         f"spec ${spent['spec']:.2f} / build ${spent['build']:.2f} / merge ${spent['merge']:.2f}, "
@@ -566,7 +740,7 @@ def agent_id(s):
 def main():
     now = datetime.now(timezone.utc)
     ap = argparse.ArgumentParser(
-        description="Agent team cost from Claude Code transcripts and Cursor runs."
+        description="Agent team cost from Claude Code transcripts, Cursor runs and Codex rollouts."
     )
     ap.add_argument("--since", type=parse_ts, default=now - timedelta(hours=24))
     ap.add_argument("--until", type=parse_ts, default=now)
@@ -576,6 +750,7 @@ def main():
     ap.add_argument(
         "--cursor-projects", type=Path, default=Path.home() / ".cursor" / "projects"
     )
+    ap.add_argument("--codex-home", type=Path, default=None, help="default: $CODEX_HOME, else ~/.codex")
     ap.add_argument(
         "--turns", action="store_true", help="per-session request count and context"
     )
@@ -611,7 +786,7 @@ def main():
             usage = user_config.subscription_usage("Claude")
         except Exception:  # an unreadable user.md reads as unset
             usage = None
-        found = ticket_line(args.projects, args.ticket, usage, args.cursor_projects)
+        found = ticket_line(args.projects, args.ticket, usage, args.cursor_projects, args.codex_home)
         if not found:
             print(f"agent_usage: no transcripts for {args.ticket}", file=sys.stderr)
             raise SystemExit(2)
@@ -672,22 +847,25 @@ def main():
                     sreqs,
                 )
 
-    unpriced = defaultdict(lambda: [0, 0])  # Cursor model with no price -> [runs, tokens]
-    for proj in sorted(args.cursor_projects.glob(f"*{PROJECT}*")):
-        is_root = "worktrees" not in proj.name
-        for s in read_cursor(proj):
-            sid = s["id"].removeprefix("agent-")[:8]
-            name = f"{ROOT}cursor {sid} {s['first'][:20]}" if is_root else (s["branch"] or sid)
-            for at, model, fam, paid, n, turn in s["runs"]:
-                if not args.since <= at <= args.until:
-                    continue
-                if paid is None:
-                    unpriced[model or "unknown model"][0] += 1
-                    unpriced[model or "unknown model"][1] += n
-                elif is_root:
-                    add(name, "main", "root", [(at, fam, paid)])
-                else:
-                    add(name, stage_at(s["relays"], turn, start_stage(s["first"])), "children", [(at, fam, paid)])
+    unpriced = defaultdict(lambda: [0, 0])  # Cursor or Codex model with no price -> [runs, tokens]
+    found = [
+        ("cursor", s, "worktrees" not in proj.name)
+        for proj in sorted(args.cursor_projects.glob(f"*{PROJECT}*"))
+        for s in read_cursor(proj)
+    ] + [("codex", s, s["root"]) for s in read_codex(args.codex_home or codex_home())]
+    for label, s, is_root in found:
+        sid = s["id"][-8:] if label == "codex" else s["id"].removeprefix("agent-")[:8]
+        name = f"{ROOT}{label} {sid} {s['first'][:20]}" if is_root else (s["branch"] or sid)
+        for at, model, fam, paid, n, turn in s["runs"]:
+            if not args.since <= at <= args.until:
+                continue
+            if paid is None:
+                unpriced[model or "unknown model"][0] += 1
+                unpriced[model or "unknown model"][1] += n
+            elif is_root:
+                add(name, "main", "root", [(at, fam, paid)])
+            else:
+                add(name, stage_at(s["relays"], turn, start_stage(s["first"])), "children", [(at, fam, paid)])
 
     def total(b):
         return sum(b.values())
