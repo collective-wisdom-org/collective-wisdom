@@ -4,11 +4,11 @@ Read this when you start a child or helper; on a `configure` or `chief-provider`
 
 ## Models
 
-Each role runs on the model `cos_models.py` gives for this thread's harness. These are defaults; changing them is a ticket and a PR (`cos_models.py`).
+Each role runs on the model `cos_models.py` gives for this thread's provider instance. These are defaults; changing them is a ticket and a PR (`cos_models.py`).
 
-Your children (spec, build, merge, continuation), helpers (ticket helper, ranking child, hygiene child) and the subagents those threads start all run on this thread's own harness, the provider startup.md step 3 reads, with that harness's values from `cos_models.py`. No template names a provider or model. A role `cos_models.py` exits 1 for (no routing): start no thread for it and report `BLOCKED: no <role> routing for <provider>` under Needs you. Never fall back to another harness's values. A child that ends up on another harness is flagged in the plan (the `cos_tick.py` `harness-mismatch` plan line).
+Your children (spec, build, merge, continuation), helpers (ticket helper, ranking child, hygiene child) and the subagents those threads start all run on this thread's provider instance (startup.md step 3) with the values `cos_models.py` gives for its driver. No template names a provider or model. A role `cos_models.py` exits 1 for (no routing): start no thread for it and report `BLOCKED: no <role> routing for <provider>` under Needs you. Never fall back to another harness's values. A child that ends up on another harness is flagged in the plan (the `cos_tick.py` `harness-mismatch` plan line).
 
-`python3 ~/.collective-wisdom/scripts/cos_models.py <provider> <role>` prints the literal `target` for `delegate_task`, the `modelSelection` a switch passes, or the `pinned:` agent file line for a subagent (roles and lines: its docstring). `chief` is this thread (its model is the user's pick; startup.md step 3 checks it), `pm` the Project manager children, `spec` the child's spec stage, `build` its build and merge stages.
+`python3 ~/.collective-wisdom/scripts/cos_models.py <instance id> <role> --driver <driverKind> --offers <model ids>` prints the literal `target` for `delegate_task`, the `modelSelection` a switch passes, or the `pinned:` or `subagent:` line for a subagent (roles and lines: its docstring). The instance id is what startup.md step 3 saves. Once per thread, read `driverKind`, `models[].id` and `canRunChildTask` from `orchestrator_capabilities` (the read T3 asks for before the first `delegate_task`); pass the first two as `--driver` and `--offers`. `canRunChildTask: false`: start no thread and report `BLOCKED: <instance id> cannot run child tasks` under Needs you. `chief` is this thread (its model is the user's pick; startup.md step 3 checks it), `pm` the Project manager children, `spec` the child's spec stage, `build` its build and merge stages.
 
 How a child changes model:
 
@@ -21,12 +21,16 @@ Call `t3_thread_configure` only in startup.md § Setup (read your own model), fo
 
 ### Claude Code
 
-Provider id: `claudeAgent`.
+Driver `claudeAgent`: the instance `claudeAgent` or a custom one (`--driver claudeAgent`).
 
 ### Cursor
 
-Provider id: `cursor`. Every role routes to Auto (`default`, no options), and a subagent runs `model: inherit`.
+Driver `cursor`. Every role routes to Auto (`default`, no options), and a subagent runs `model: inherit`.
 
-### Codex and Antigravity
+### Codex
+
+Driver `codex`, on any instance id (stock or custom, such as a gateway's). Claude models come first, GPT ones when the instance offers no Claude model. Start a subagent with the host's native tool (`spawn_agent`), the `subagent:` line's prompt and the inputs; it inherits the thread's model.
+
+### Antigravity
 
 Provider id not recorded, no routing: a Chief of Staff there reports status and tickets but starts no child or helper.

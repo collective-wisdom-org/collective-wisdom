@@ -9,7 +9,7 @@ Only on "start the team" (empty state: fresh path; tickets in state: resume mode
 0. `python3 ~/.collective-wisdom/scripts/setup_repo.py status`. `missing` or `placeholders: ...` (an open setup PR also reads `missing`): read setup.md, follow it, stop the turn: no `cos_state.py init`, no pass, no labels. `set`: carry on.
 1. `ensure-labels` for scope <TEAM>: create `agent` and `agent-skip` if missing.
 2. `python3 ~/.collective-wisdom/scripts/cos_state.py init` (writes an empty state file only if none exists). A state file with tickets is resume mode: never reset it; do steps 1 and 3, then rotation.md § Thread rotation: Resume mode in place of steps 2 and 4.
-3. `t3_thread_configure` (no arguments) gives this thread's model and provider; save them:
+3. `t3_thread_configure` (no arguments) gives this thread's model and provider (the instance id); save them:
 
    ```
    python3 ~/.collective-wisdom/scripts/cos_state.py apply <<'EOF'
@@ -17,7 +17,7 @@ Only on "start the team" (empty state: fresh path; tickets in state: resume mode
    EOF
    ```
 
-   Compare the model with the `chief` role of `cos_models.py` for that provider (models.md § Models); different: say so in the start report and ask the user to switch it in T3. No `cos_models.py` routing for the provider: say so in the start report; this thread starts no child or helper (models.md § Models) but still answers status and tickets.
+   Compare the model with the `chief` role of `cos_models.py` for that instance, with `--driver` and `--offers` from its `orchestrator_capabilities` entry (models.md § Models); different: say so in the start report and ask the user to switch it in T3. No `cos_models.py` routing for the instance: say so in the start report; this thread starts no child or helper (models.md § Models) but still answers status and tickets.
 4. `chiefThreadId` = your thread ID; § Thread title; `skillCommit` = `python3 ~/.collective-wisdom/scripts/cos_rotation_check.py --skill-commit`'s output; § Dashboard (carry on whatever it reports). Then the tick's `start` plan lines: § Start-up clean-up, then the full-pass lines. Report.
 
 ## Dashboard

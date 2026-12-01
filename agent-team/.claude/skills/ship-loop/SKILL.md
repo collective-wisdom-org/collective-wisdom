@@ -130,7 +130,7 @@ Run `~/.collective-wisdom/scripts/wait-for-ci.sh <N> --next` from the worktree, 
 
 ## Models
 
-The child's model per stage: `chief-of-staff/models.md` § Models (values in `cos_models.py`). Start subagents with the `Agent` tool and `subagent_type`, in the foreground, on the model their agent file names (`implementer`, `documenter`, `compacter` Sonnet; `code-reviewer`, `security-reviewer` Opus); on Cursor all run on Auto and subagents inherit it.
+The child's model per stage: `chief-of-staff/models.md` § Models (values in `cos_models.py`). Start subagents with the `Agent` tool and `subagent_type`, in the foreground, on the model their agent file names (`implementer`, `documenter`, `compacter` Sonnet; `code-reviewer`, `security-reviewer` Opus); on Cursor all run on Auto and subagents inherit it. On Codex, start each with the host's native tool and the `subagent:` line from `cos_models.py codex <role>`; it inherits the thread's model.
 
 **Fallback.** A type that isn't listed (the session started before `.claude/agents/<type>.md` existed) gets a general subagent on that model, prompt `Read ~/.collective-wisdom/docs/agents/<role doc>.md and follow it.` plus the inputs, plus `Do not edit files.` for `code-reviewer`, `security-reviewer` and `documenter`. Role docs: `implementer.md`, `code-review.md`, `security-review.md`, `documenter.md`, `compacter.md`.
 
