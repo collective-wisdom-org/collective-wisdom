@@ -476,8 +476,10 @@ TURN = lambda m: cx(T0, "turn_context", model=m)
     [
         # kinds: 1.5M input less 0.5M of cache is 1M at $4, 40k out at $20 (reasoning is inside it), 400k read, 100k written: $5.38
         ([TURN(OPUS), cx_tok(T0, 1_500_000, 400_000, 100_000, 40_000, reasoning=30_000)], [(OPUS, 1_540_000, 5.38)]),
-        # a repeated event, a null info and an info with no total count once; a total that did not grow is skipped
-        ([TURN(OPUS), cx_tok(T0, 1_000_000), cx_tok(T0, 1_000_000), cx(T1, "token_count", info=None), cx(T1, "token_count", info={}), cx_tok(T1, 900_000)], [(OPUS, 1_000_000, 4.0)]),
+        # a repeated event, a null info and an info with no total count once
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), cx_tok(T0, 1_000_000), cx(T1, "token_count", info=None), cx(T1, "token_count", info={})], [(OPUS, 1_000_000, 4.0)]),
+        # a total that fell is a counter restart: the new total is a request of its own, and later events count from it
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), cx_tok(T1, 900_000), cx_tok(T1, 900_000), cx_tok(T1, 1_000_000)], [(OPUS, 1_000_000, 4.0), (OPUS, 900_000, 3.6), (OPUS, 100_000, 0.4)]),
         # each request is the change in the running total, priced at the model of the latest turn
         ([TURN(OPUS), cx_tok(T0, 1_000_000), TURN(GPT), cx_tok(T1, 1_500_000)], [(OPUS, 1_000_000, 4.0), (GPT, 500_000, None)]),
         # a model with no price, or no turn_context, keeps its tokens and has no dollars
@@ -485,6 +487,8 @@ TURN = lambda m: cx(T0, "turn_context", model=m)
         ([cx_tok(T0, 1_000_000)], [(None, 1_000_000, None)]),
         # the line Codex is still writing is skipped
         ([TURN(OPUS), cx_tok(T0, 1_000_000), '{"timestamp": "2026-11-01T10:3', ""], [(OPUS, 1_000_000, 4.0)]),
+        # a line nested too deep for the JSON parser is skipped too
+        ([TURN(OPUS), cx_tok(T0, 1_000_000), "[" * 100_000], [(OPUS, 1_000_000, 4.0)]),
     ],
 )
 def test_read_codex_requests(tmp_path, lines, want):

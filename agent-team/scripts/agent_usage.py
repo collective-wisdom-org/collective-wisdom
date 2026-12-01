@@ -13,7 +13,7 @@ Cursor runs), --codex-home to $CODEX_HOME, else ~/.codex (a missing dir means no
 Cursor runs are priced from prices.json by model family: input minus cache tokens, output, cache read and the
 5 minute cache write rate. A Cursor run on a model with no price is unpriced: its tokens count, its dollars do not.
 Codex runs are priced the same way, from the rollouts under the Codex home (sessions/*/*/*/rollout-*.jsonl and archived_sessions/rollout-*.jsonl):
-each token_count event's change in total_token_usage is one request (a repeated event or a total that did not grow counts once or not at all),
+each token_count event's change in total_token_usage is one request (a repeated event counts once; a total that fell is a counter restart and counts whole),
 priced at the model of the latest turn_context. Reasoning tokens are part of output_tokens. A Codex rollout whose session_meta cwd has no path
 part equal to PROJECT is skipped, and a line that is not JSON (the one Codex is still writing) is skipped. GPT has no price in prices.json.
 --turns adds, per root-checkout session, its request count, its largest context
@@ -30,8 +30,8 @@ subagents, ignores --since and --until, and exits 2 when no Claude Code, Cursor 
 A Cursor or Codex session's branch is the "Branch:" line of its first message, else the git branch of its workspace (cwd).
 When the user's user.md sets a positive "Claude subscription API-equivalent usage", the cost reads "cost $X
 API-equivalent (P% of the subscription), ..." with the share of the Claude Code dollars only. When the ticket
-has Cursor runs the cost part adds ", Cursor $Y", and " (Auto at the ceiling rate)" after it when a run was on Auto, then ", Codex $Z" when it has Codex runs
-(model "default"; the store does not name the routed model, so prices.json prices Auto at the highest rate of each kind). When any Cursor or Codex run on the ticket is unpriced, or a Cursor
+has Cursor runs the cost part adds ", Cursor $Y", and " (Auto at the ceiling rate)" after it when a run was on Auto
+(model "default"; the store does not name the routed model, so prices.json prices Auto at the highest rate of each kind), then ", Codex $Z" when it has Codex runs. When any Cursor or Codex run on the ticket is unpriced, or a Cursor
 store or a Codex rollout cannot be read (once the ticket has a session) or a run of the ticket's session cannot be parsed, the line is "cost unknown (no price for <models>[; cannot read a Cursor store][; cannot read a Codex session]; $X priced),
 N.NM tokens, spec ..." and still exits 0.
 --cursor-agent prints one Cursor agent's runs with usage as JSON, {"runs": [{"at": <ms since epoch>, "model": <str or null>,
@@ -460,7 +460,7 @@ def codex_events(f):
     for line in f:
         try:
             d = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(d, dict):
             yield d
@@ -509,9 +509,10 @@ def read_codex_session(path):
                     relays.append((at, t))
             elif p.get("type") == "token_count":
                 total = codex_total(p.get("info"))
-                if total is None or total.get("input_tokens", 0) + total.get("output_tokens", 0) <= prev.get("input_tokens", 0) + prev.get("output_tokens", 0):
+                size, last = (total or {}).get("input_tokens", 0) + (total or {}).get("output_tokens", 0), prev.get("input_tokens", 0) + prev.get("output_tokens", 0)
+                if total is None or size == last:
                     continue
-                delta = {k: max(v - prev.get(k, 0), 0) for k, v in total.items()}
+                delta = {k: max(v - prev.get(k, 0), 0) for k, v in total.items()} if size > last else total
                 prev = total
                 cached, written = delta.get("cached_input_tokens", 0), delta.get("cache_write_input_tokens", 0)
                 paid, n = cursor_costs(family(model), {

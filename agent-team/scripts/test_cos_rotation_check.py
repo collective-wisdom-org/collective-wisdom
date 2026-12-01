@@ -539,6 +539,7 @@ UNKNOWN = "ok (no reset on codex; size unknown)"
     ([("C1", "other", 0.5, 230_000)], None, [], None, UNKNOWN, None),  # another checkout's session
     ([("C1", "app", 10, 230_000)], None, [], None, UNKNOWN, None),  # a stale one
     ([], None, [], None, UNKNOWN, None),
+    ([(7, "app", 1, 230_000)], None, [], None, UNKNOWN, None),  # a rollout whose id is not a string
     ([("C1", "app", 1, 90_000)], "C9", [], "C9", UNKNOWN, None),  # $CODEX_THREAD_ID wins, and its rollout is not there
     ([("C9", "app", 30, 230_000)], "C9", [], "C9", SIZE_230, None),  # ... and needs no fresh file
     ([("C1", "app", 1, 230_000)], None, ["--record-takeover"], "C1", SIZE_230 + "; take-over context=230k", {"threadId": "T1", "tokens": 230_000}),  # saved at once, no pending step
