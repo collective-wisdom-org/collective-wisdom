@@ -1005,6 +1005,7 @@ test('Approve and Changes show only on a card waiting for approval; they open th
   const cases = [
     [{ id: 'CW-402', stage: 'awaiting-merge' }, 'approve 402', 'changes 402: '],
     [{ id: 'GUY-7', stage: 'awaiting-build' }, 'approve 7', 'changes 7: '],
+    [{ id: 'DEF-12', ref: 'DEF-12', stage: 'awaiting-merge' }, 'approve DEF-12', 'changes DEF-12: '],
     [{ id: 'CW-402', stage: 'awaiting-review' }, null, null],
     [{ id: 'CW-402', stage: 'blocked' }, null, null],
     [{ id: 'helper:x', stage: 'awaiting-merge' }, null, null],
@@ -1038,11 +1039,12 @@ test('each Backlog card has a Start shipping control after the switch and before
   const cases = [
     ['WISE-419', 'start shipping 419'],
     ['CW-7', 'start shipping 7'],
+    ['DEF-12', 'start shipping DEF-12', 'DEF-12'],
     ['helper:x', null],
   ]
-  for (const [id, cmd] of cases) {
-    assert.equal(todoCommand({ id }), cmd, id)
-    const backlog = (chief) => renderBacklog([{ name: 'Backlog', count: 1, rows: [row({ id })] }], new Set(), 0, new Set(), new Set(), chief)
+  for (const [id, cmd, ref] of cases) {
+    assert.equal(todoCommand({ id, ref }), cmd, id)
+    const backlog = (chief) => renderBacklog([{ name: 'Backlog', count: 1, rows: [row({ id, ref })] }], new Set(), 0, new Set(), new Set(), chief)
     const foot = (html) => html.match(/<div class="foot">([\s\S]*?)<span class="meta">/)[1]
     const tip = `Opens the Chief of Staff thread with "${cmd}" typed in and presses Send for you and checks it arrived. If it can't, press Send.`
     const withLink = cmd && `<a class="todo" href="${promptLink(link, cmd)}" data-tip="${esc(tip)}" data-return="${cmd}">Start shipping</a>`

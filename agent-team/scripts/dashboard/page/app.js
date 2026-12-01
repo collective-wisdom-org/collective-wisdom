@@ -332,10 +332,10 @@ export const summaryLine = (gantt, now, usage = null) => {
   return metaLine([duration(g.ms), typeof g.cost === 'number' ? dollars(g.cost) + subscriptionShare(g.claude, usage) : ''])
 }
 
-/** `approve 402` (or `changes 402: ` with `kind` `changes`) for a ticket waiting on the user to approve a merge or a build; null for any other stage or an id with no number. */
+/** `approve 402` (or `changes 402: ` with `kind` `changes`) for a ticket waiting on the user to approve a merge or a build; null for any other stage or an id with no number. A row with `ref` (a non-home Jira key) names the full id: `approve DEF-12`. */
 export function approveCommand(r, kind = 'approve') {
   if (r?.stage !== 'awaiting-merge' && r?.stage !== 'awaiting-build') return null
-  const n = /-(\d+)$/.exec(String(r.id))?.[1]
+  const n = r.ref ?? /-(\d+)$/.exec(String(r.id))?.[1]
   return n ? (kind === 'changes' ? `changes ${n}: ` : `approve ${n}`) : null
 }
 
@@ -386,9 +386,9 @@ export function pressMessage(answer, repeat = false, action = 'Approve') {
   return line ? line(action) : `${action} not sent: the dashboard could not press Return. Press Send in the Chief of Staff thread.`
 }
 
-/** `start shipping 419` for a Backlog ticket; null for an id with no trailing number. */
+/** `start shipping 419` for a Backlog ticket (`start shipping DEF-3` for a row with `ref`); null for an id with no trailing number. */
 export function todoCommand(r) {
-  const n = /-(\d+)$/.exec(String(r?.id))?.[1]
+  const n = r?.ref ?? /-(\d+)$/.exec(String(r?.id))?.[1]
   return n ? `start shipping ${n}` : null
 }
 

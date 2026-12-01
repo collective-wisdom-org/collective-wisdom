@@ -218,6 +218,10 @@ test('several Jira keys: every key links, the backlog query spans them, and a br
   for (const [name, cell, want] of cells) assert.deepEqual(jiraKeysFromProject(md(cell)), want, name)
   assert.deepEqual(jiraKeysFromProject(md('`ABC`').replace('`jira`', '`linear`')), [])
 
+  const refs = (keys: string[]) => build({ state: { tickets: { 'ABC-12': { title: 't', stage: 'build', status: 'going. Risk: low' }, 'DEF-12': { title: 't', stage: 'build', status: 'going. Risk: low' } } }, prefix: 'ABC', jiraKeys: keys, backlog: [{ id: 'DEF-3', title: 't', state: 'Todo', priority: null, createdAt: null }] }).status.flatMap((g) => g.rows).map((r: any) => [r.id, r.ref])
+  assert.deepEqual(refs(['ABC', 'DEF']), [['ABC-12', undefined], ['DEF-12', 'DEF-12'], ['DEF-3', 'DEF-3']])
+  assert.deepEqual(refs(['ABC']), [['ABC-12', undefined], ['DEF-12', undefined], ['DEF-3', undefined]])
+
   const links = trackerLinksFromProject(md('`ABC, DEF`'))!
   assert.deepEqual([links.issue('ABC-7'), links.issue('DEF-7'), links.issue('XYZ-7')], ['https://acme.atlassian.net/browse/ABC-7', 'https://acme.atlassian.net/browse/DEF-7', undefined])
   assert.equal(links.backlog, `https://acme.atlassian.net/issues/?jql=${encodeURIComponent('project in (ABC, DEF) AND statusCategory = "To Do" ORDER BY created DESC')}`)

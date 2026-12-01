@@ -14,7 +14,7 @@ export type Session = { sessionId: string; cwd: string; updatedAt: number; stale
 export type TeamRole = 'ranking' | 'hygiene'
 type TeamState = 'running' | 'idle' | 'paused'
 type PmRow = { sessionId: string; role: TeamRole; state: 'running' | 'finished'; threadLink?: string; gantt: Session[] }
-type StatusRow = { id: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
+type StatusRow = { id: string; ref?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
 export type Worktree = { path: string; branch: string }
 export type Api = {
   generatedAt: number
@@ -264,6 +264,11 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
   const mergedPrs = new Set(merged.filter((e) => e.number !== undefined).map((e) => `${e.id}#${e.number}`))
   const open = groupTickets(state).map((g) => ({ ...g, rows: g.rows.filter((r) => !mergedPrs.has(`${r.id}#${numOrNull(isObj(tickets[r.id]) ? tickets[r.id].pr : null)}`)) })).filter((g) => g.rows.length)
   // The epic and blockers of a ticket on GitHub; a row with no entry gets neither field.
+  // The id a command must name: the full `KEY-N` for a ticket of a Jira key after the home key, absent for any other row.
+  const addRef = (row: StatusRow) => {
+    const key = /^([A-Z][A-Z0-9]*)-\d+$/.exec(row.id)?.[1]
+    if (key && key !== prefix && jiraKeys.includes(key)) row.ref = row.id
+  }
   const addRelations = (row: StatusRow) => {
     const rel = Object.hasOwn(relations, row.id) ? relations[row.id] : undefined
     if (!rel) return
@@ -298,6 +303,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
       }
       const waits = Object.hasOwn(ci, `${r.id}#${t.pr}`) ? ci[`${r.id}#${t.pr}`] : undefined
       if (waits?.length) out.ci = waits
+      addRef(out)
       addRelations(out)
       return out
     }), updated),
@@ -309,6 +315,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
     const issueUrl = links?.issue(b.id)
     if (issueUrl) row.issueUrl = issueUrl
     if (b.owner) row.owner = b.owner
+    addRef(row)
     addRelations(row)
     return row
   }

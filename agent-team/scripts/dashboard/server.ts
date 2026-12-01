@@ -376,9 +376,9 @@ function readBody(req: IncomingMessage): Promise<string | null> {
   })
 }
 
-const PRESS_COMMAND = /^(approve \d{1,7}|start shipping \d{1,7})$/
+const PRESS_COMMAND = /^(approve|start shipping) (?:[A-Z][A-Z0-9]*-)?\d{1,7}$/
 
-/** The command in a press body (`{"command": "approve 402"}`), or `null` unless it is exactly `approve N` or `start shipping N`. */
+/** The command in a press body (`{"command": "approve 402"}`), or `null` unless it is exactly `approve N` or `start shipping N`, where N may be `KEY-N` for a non-home Jira key (`approve DEF-12`). */
 export function pressCommand(body: string | null): string | null {
   try {
     const command = (JSON.parse(body ?? '') as { command?: unknown } | null)?.command
