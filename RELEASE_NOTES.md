@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 read ticket cost and context size from Codex sessions (WISE-512) (#516)
+
+Merged 2026-12-01 1:41 am UTC.
+
+On Codex, `agent_usage.py --ticket` now shows a dollar figure for a ticket run on a priced model, and the Chief of Staff's rotation check shows its context size. Codex still has no automatic context reset, and GPT models stay `cost unknown` until prices are added.
+
 ## 2026-12-01 help agents find the team when adopting it in an existing repo (WISE-513) (#517)
 
 Merged 2026-12-01 1:24 am UTC.
