@@ -1,6 +1,6 @@
 # As-built: Help agents find the team when adopting it in an existing repo (WISE-513)
 
-**Shipped:** in PR #PRNUM
+**Shipped:** in PR #517
 **Ticket:** WISE-513
 **Spec:** [2026-11-30-wise-513-adopt-discovery-design.md](../specs/2026-11-30-wise-513-adopt-discovery-design.md)
 

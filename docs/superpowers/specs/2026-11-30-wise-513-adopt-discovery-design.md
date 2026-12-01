@@ -2,7 +2,7 @@
 
 **Status:** Shipped
 **Ticket:** [#513](https://github.com/collective-wisdom-org/collective-wisdom/issues/513)
-**Shipped:** in PR #PRNUM, with differences: [as-built](../as-built/2026-11-30-wise-513-adopt-discovery.md)
+**Shipped:** in PR #517, with differences: [as-built](../as-built/2026-11-30-wise-513-adopt-discovery.md)
 
 ## Goal
 
