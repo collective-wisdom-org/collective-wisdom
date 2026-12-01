@@ -17,6 +17,18 @@ export function loginOf(x: unknown): string | undefined {
   return typeof x === 'string' && LOGIN_RULE.test(x) ? x : undefined
 }
 
+/** The value cell of the first row named `name` or `name (...)`, else undefined. */
+export function rowValue(markdown: string, name: string): string | undefined {
+  for (const line of markdown.split(/\r?\n/)) {
+    if (!line.trimStart().startsWith('|')) continue
+    const [, key, value] = line.split('|').map((c) => c.trim())
+    if (key === name || key?.startsWith(`${name} (`)) return value
+  }
+  return undefined
+}
+
+export const firstTicked = (cell: string | undefined): string | undefined => cell?.match(/`([^`]+)`/)?.[1]
+
 export function prefixFromProject(markdown: string): string | null {
   const m = markdown.match(/^\|\s*Issue identifier prefix\b[^|]*\|\s*`([A-Za-z][A-Za-z0-9]*)`/m)
   return m ? m[1] : null
@@ -36,14 +48,21 @@ export function retiredFromProject(markdown: string, current: string | null = pr
   return out
 }
 
+/** The `Jira project key` row when `Tracker` is `jira`: one or more keys, comma separated in one backticked token, each `[A-Z][A-Z0-9]*`, none repeated. `[]` for any other tracker or a cell that does not parse. */
+export function jiraKeysFromProject(markdown: string): string[] {
+  if (firstTicked(rowValue(markdown, 'Tracker'))?.toLowerCase() !== 'jira') return []
+  const keys = (firstTicked(rowValue(markdown, 'Jira project key')) ?? '').split(',').map((k) => k.trim())
+  return keys.every((k, i) => /^[A-Z][A-Z0-9]*$/.test(k) && keys.indexOf(k) === i) ? keys : []
+}
+
 /** The id of issue `number`, as project_config.ticket_id: the first retired pair whose `below` is above it gives its prefix, else the current one. */
 export function idForNumber(number: number, prefix: string, retired: Retired = []): string {
   return `${retired.find((r) => number < r.below)?.prefix ?? prefix}-${number}`
 }
 
-/** The current prefix and the retired ones as one escaped alternation, longest first, for a regex. `lower` for branch names. */
-export function prefixesPattern(prefix: string, retired: Retired = [], lower = false): string {
-  const names = [prefix, ...retired.map((r) => r.prefix)].map((p) => (lower ? p.toLowerCase() : p)).sort((a, b) => b.length - a.length)
+/** The current prefix, the retired ones and the extra Jira keys as one escaped alternation, longest first, for a regex. `lower` for branch names. */
+export function prefixesPattern(prefix: string, retired: Retired = [], lower = false, jiraKeys: string[] = []): string {
+  const names = [...new Set([prefix, ...retired.map((r) => r.prefix), ...jiraKeys])].map((p) => (lower ? p.toLowerCase() : p)).sort((a, b) => b.length - a.length)
   return `(?:${names.join('|')})`
 }
 

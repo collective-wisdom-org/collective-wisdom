@@ -22,8 +22,8 @@ One at a time; a bare reply is the guess. `write` fills `repo`, `host` and the m
 |---|---|---|
 | 1 | Which GitHub login for this repo? | `gh_logins` has more than one login and `mapped_login` is empty. No login: stop with "run `gh auth login`, then say `set up this repo` again". |
 | 2 | How many dollars of Claude subscription usage (API equivalent) do you want counted? A number, or `none` (no Claude subscription, or no share shown). | `user_md_exists` is false |
-| 3 | Which tracker: `github`, `linear` or `jira`? Then the Linear team name or the Jira project key (`tracker_scope`). | always |
-| 4 | What issue prefix? (`[A-Z][A-Z0-9]*`, else ask again) | always |
+| 3 | Which tracker: `github`, `linear` or `jira`? Then the Linear team name, or the Jira project keys (one or more, comma separated; the first is the issue prefix) (`tracker_scope`). | always |
+| 4 | What issue prefix? (`[A-Z][A-Z0-9]*`, else ask again; for `jira` the guess is the first key) | always |
 | 5 | What command runs the tests? | always |
 | 6 | Any repo rules, such as local data directories that must never be deleted, or Docker rules? `skip` is fine. | always |
 

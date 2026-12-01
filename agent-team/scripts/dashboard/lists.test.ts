@@ -5,9 +5,9 @@ import { createTrackerLists } from './lists.ts'
 const item = (id: string, title: string, state: 'Todo' | 'Backlog', priority: string | null, createdAt: number | null) => ({ id, title, state, priority, createdAt })
 const at = Date.parse('2026-11-01T00:00:00Z')
 
-function parsed(entries: unknown[], prefix = 'CW') {
+function parsed(entries: unknown[], prefix = 'CW', jiraKeys: string[] = []) {
   const l = createTrackerLists({ read: () => JSON.stringify({ todo: { at: 'x', list: entries } }) })
-  l.want(prefix)
+  l.want(prefix, true, [], jiraKeys)
   return l.get()
 }
 
@@ -27,6 +27,17 @@ test('lists: Linear and Jira entries become items; entries without an id of the 
   ]
   for (const [entry, want] of table) assert.deepEqual(parsed([entry]), want === undefined ? [] : [want], JSON.stringify(entry))
   assert.deepEqual(parsed([{ id: 'CW-1', title: 'first' }, { id: 'CW-1', title: 'again' }]).map((i) => i.title), ['first'])
+})
+
+test('lists: with several Jira keys an entry of any listed key is kept, other keys are dropped', () => {
+  const table: [string[], string, string[]][] = [
+    [['ABC', 'DEF'], 'DEF-3', ['DEF-3']],
+    [['ABC', 'DEF'], 'ABC-1', ['ABC-1']],
+    [['ABC', 'DEF'], 'XYZ-1', []],
+    [[], 'DEF-3', []],
+    [[], 'ABC-1', ['ABC-1']],
+  ]
+  for (const [keys, id, want] of table) assert.deepEqual(parsed([{ id, title: 't' }], 'ABC', keys).map((i) => i.id), want, `${keys} ${id}`)
 })
 
 test('lists: Todo before Backlog, an id in both stays in Todo, bad reads keep the last list, re-read every second, nothing without a prefix', () => {

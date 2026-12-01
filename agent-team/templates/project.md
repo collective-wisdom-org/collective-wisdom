@@ -10,7 +10,7 @@ Scripts read the first backticked token in each Value cell. Keep the backticks a
 |---|---|
 | Product name | <product name and one-line description> |
 | Tracker (`linear`, `github` or `jira`) | `linear` |
-| Tracker scope (`<TEAM>`) | <Linear team name, the GitHub repo, or the Jira project key> |
+| Tracker scope (`<TEAM>`) | <Linear team name, the GitHub repo, or the Jira project keys> |
 | Linear team name (Linear only) | <team name> (key `<PREFIX>`, <https://linear.app/<workspace>/team/<PREFIX>/overview>) |
 | Issue identifier prefix (`<PREFIX>`) | `<PREFIX>` |
 | Retired issue prefixes (GitHub tracker only) | `none`. After a prefix rename on the GitHub tracker, one backticked list of `PREFIX<N` pairs, oldest first (for example `OLD<406`): issues numbered below N keep the old prefix, later ones use the current one. On Linear and Jira a key change renames every issue in the tracker, so keep `none` |

@@ -36,7 +36,7 @@ from app_root import root  # noqa: E402
 import cos_brief  # noqa: E402
 import project_config  # noqa: E402
 import user_config  # noqa: E402
-from cos_ready_check import BRANCH, TICKET  # noqa: E402
+from cos_ready_check import BRANCH  # noqa: E402
 
 ROOT = root()
 STATUS = {"status:in-progress": "in-progress", "status:in-review": "in-review"}
@@ -120,7 +120,7 @@ def prs_by_ticket(prs):
         name = pr.get("headRefName")
         m = isinstance(name, str) and BRANCH.fullmatch(name) and re.match(rf"{branch}-", name)
         if m:
-            tid = project_config.ticket_id(int(m.group(2)))
+            tid = project_config.branch_ticket_id(m.group(1), int(m.group(2)))
             found[tid] = min(pr["number"], found.get(tid, pr["number"]))
     return found
 
@@ -143,7 +143,7 @@ def run(state_file, prs_file=None, issues_file=None, login=None):
 def _run(state_file, prs_file, issues_file, login):
     state = load_state(state_file)
     known = set(state["tickets"]) | set(state.get("merged", {}))
-    known_numbers = {project_config.ticket_number(t) for t in known} - {None}
+    known_keys = {project_config.same_ticket_key(t) for t in known} - {None}
     logins = trusted_logins(login)
     raw_prs = load_list(
         prs_file, "PR list", "pr", "list", "--state", "open", "--limit", "50",
@@ -166,7 +166,7 @@ def _run(state_file, prs_file, issues_file, login):
         mine = [p for p in raw_prs if trusted(p, logins)]
         found = {tid: (None, n) for tid, n in prs_by_ticket(mine).items()}
     hits = sorted(
-        ((t, *v) for t, v in found.items() if t not in known and TICKET.fullmatch(t) and project_config.ticket_number(t) not in known_numbers),
+        ((t, *v) for t, v in found.items() if t not in known and project_config.same_ticket_key(t) not in (*known_keys, None)),
         key=lambda h: int(h[0].rsplit("-", 1)[1]),
     )
     lines = [" ".join(["untracked", t, *([w] if w else []), *([f"#{n}"] if n else [])]) for t, w, n in hits]

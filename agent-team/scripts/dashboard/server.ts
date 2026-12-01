@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildApi, cleanThreadId, ledgerSessions, parseWorktrees, repoUrlFromProject, teamSessions, trackerLinksFromProject } from './api.ts'
 import type { TrackerLinks, Worktree } from './api.ts'
-import { createTitles, ghRunner, headsFromProject, prefixFromProject, retiredFromProject, slugFromUrl } from './titles.ts'
+import { createTitles, ghRunner, headsFromProject, jiraKeysFromProject, prefixFromProject, retiredFromProject, slugFromUrl } from './titles.ts'
 import type { Retired } from './titles.ts'
 import type { TitleConfig } from './titles.ts'
 import { createUpdated } from './updated.ts'
@@ -499,7 +499,7 @@ export async function startServer(opts: { root: string; port: number; scheme?: (
       const snapshots = readSnapshots()
       const state = readState()
       const now = Date.now()
-      matched = ledgerSessions({ snapshots, worktrees, state, prefix: text === undefined ? null : prefixFromProject(text), retired: text === undefined ? undefined : retiredFromProject(text), heads: text === undefined ? undefined : headsFromProject(text), now })
+      matched = ledgerSessions({ snapshots, worktrees, state, prefix: text === undefined ? null : prefixFromProject(text), retired: text === undefined ? undefined : retiredFromProject(text), jiraKeys: text === undefined ? undefined : jiraKeysFromProject(text), heads: text === undefined ? undefined : headsFromProject(text), now })
       team = teamSessions({ snapshots, state, now })
     } catch {}
     try {
@@ -539,6 +539,7 @@ export async function startServer(opts: { root: string; port: number; scheme?: (
     let required: string[] | null = null
     let prefix: string | null = null
     let retired: Retired = []
+    let jiraKeys: string[] = []
     let heads: string[] | undefined
     try {
       const text = projectText()
@@ -548,6 +549,7 @@ export async function startServer(opts: { root: string; port: number; scheme?: (
         prefix = prefixFromProject(text)
         pressPrefix = prefix
         retired = retiredFromProject(text, prefix)
+        jiraKeys = jiraKeysFromProject(text)
         heads = headsFromProject(text)
         const rows = requiredFromProject(text)
         required = rows.none ? null : rows.names
@@ -586,12 +588,12 @@ export async function startServer(opts: { root: string; port: number; scheme?: (
     // Linear and Jira are not reachable from here; the Chief of Staff saves their Todo and Backlog lists in a file.
     // The file's change stamp is read on every tracker: on GitHub a new one reads the issues again now.
     const fromFile = repo !== null && !repo.isGithubIssues && prefix !== null
-    trackerLists.want(prefix, fromFile, retired)
+    trackerLists.want(prefix, fromFile, retired, jiraKeys)
     backlog.want(titleCfg, trackerLists.changed())
     trackerError = fromFile ? trackerLists.error() : backlog.error()
     void refreshWorktrees()
     refreshSubscription()
-    return buildApi({ state: lastState, snapshots, repo, links, titles: trackerTitles.get(), environmentId: typeof envId === 'string' ? envId : null, now: Date.now(), worktrees, prefix, retired, heads, merged: mergedAll, openPrs: openPrs.get(), openOwners: openPrs.owners(), issueOwners: trackerTitles.owners(), viewer: viewer.get(), updated: updated.get(), spend: spendByTicket(ledger), subscription, history: ganttIds, details: details.get(), ci: ci.get(), teamHistory: teamHistory(history), backlog: fromFile ? trackerLists.get() : backlog.get(), relations: fromFile ? {} : backlog.relations() })
+    return buildApi({ state: lastState, snapshots, repo, links, titles: trackerTitles.get(), environmentId: typeof envId === 'string' ? envId : null, now: Date.now(), worktrees, prefix, retired, jiraKeys, heads, merged: mergedAll, openPrs: openPrs.get(), openOwners: openPrs.owners(), issueOwners: trackerTitles.owners(), viewer: viewer.get(), updated: updated.get(), spend: spendByTicket(ledger), subscription, history: ganttIds, details: details.get(), ci: ci.get(), teamHistory: teamHistory(history), backlog: fromFile ? trackerLists.get() : backlog.get(), relations: fromFile ? {} : backlog.relations() })
   }
 
   const token = randomBytes(32).toString('hex')

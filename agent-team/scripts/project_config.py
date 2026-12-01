@@ -103,9 +103,75 @@ def retired_prefixes(rows=None):
     return tuple(pairs)
 
 
+JIRA_STATES = ("Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled")
+JIRA_KEY = re.compile(r"[A-Z][A-Z0-9]*")
+
+
+def jira_keys(rows=None):
+    """The Jira project keys of the `Jira project key` row, in row order, as a tuple.
+
+    One backticked token of comma-separated keys. () when the tracker is not jira or the row is unset. A bad key, a repeated
+    key or a first key that is not `Issue identifier prefix` raises SystemExit, so a script never guesses a project.
+    """
+    rows = _rows() if rows is None else rows
+    if tracker(rows) != "jira":
+        return ()
+    v = value("Jira project key", rows)
+    if v is None:
+        return ()
+    keys = tuple(k.strip() for k in v.split(","))
+    bad = any(not JIRA_KEY.fullmatch(k) for k in keys) or len(set(keys)) != len(keys)
+    if bad or keys[0] != value("Issue identifier prefix", rows):
+        raise SystemExit(f"project.md: 'Jira project key' row must list unique keys, the first being the Issue identifier prefix, got `{v}`")
+    return keys
+
+
+def _jira_cell(name, rows):
+    """(found, token) of the row whose Key is `name` or starts with `name (`: the first backticked token, None when unset."""
+    for key, val in rows:
+        if key == name or key.startswith(name + " ("):
+            m = re.search(r"`([^`]+)`", val)
+            return True, m.group(1) if m else None
+    return False, None
+
+
+def jira_status(key, state, rows=None):
+    """The Jira status name for `state` of project `key`: the row `Jira status <key>: <state>`, else `Jira status: <state>`.
+
+    A per-key row that is unset is an error, never a fallback to the plain map. Raises SystemExit for a key not in jira_keys(),
+    a state not in JIRA_STATES and a missing or unset row.
+    """
+    rows = _rows() if rows is None else rows
+    if key not in jira_keys(rows):
+        raise SystemExit(f"project.md: '{key}' is not in the 'Jira project key' row")
+    if state not in JIRA_STATES:
+        raise SystemExit(f"project.md: '{state}' is not one of {', '.join(JIRA_STATES)}")
+    own, name = _jira_cell(f"Jira status {key}: {state}", rows)
+    if not own:
+        own, name = _jira_cell(f"Jira status: {state}", rows)
+    if not name:
+        raise SystemExit(f"project.md: no usable `Jira status {key}: {state}` or `Jira status: {state}` row")
+    return name
+
+
+def jira_map(rows=None):
+    """[(key, state, name)] for every key and state, keys in row order. SystemExit when a lookup fails or two states of a key share a name."""
+    rows = _rows() if rows is None else rows
+    keys = jira_keys(rows)
+    if not keys:
+        raise SystemExit("project.md: no Jira project key (the tracker is not jira, or the row is unset)")
+    out = []
+    for key in keys:
+        names = [jira_status(key, s, rows) for s in JIRA_STATES]
+        if len(set(names)) != len(names):
+            raise SystemExit(f"project.md: two Jira states of {key} share a status name; map each state to its own Jira status")
+        out += [(key, s, n) for s, n in zip(JIRA_STATES, names)]
+    return out
+
+
 def prefixes():
-    """The current prefix, then the retired ones, oldest first."""
-    return (prefix(), *(p for p, _ in retired_prefixes()))
+    """The current prefix, then the other Jira keys in row order, then the retired prefixes, oldest first."""
+    return (prefix(), *jira_keys()[1:], *(p for p, _ in retired_prefixes()))
 
 
 def ticket_id(number):
@@ -126,6 +192,20 @@ def ticket_number(tid):
     """The issue number of an id with any known prefix, or None."""
     m = ticket_re(anchored=True).match(tid) if isinstance(tid, str) else None
     return int(tid.rsplit("-", 1)[1]) if m else None
+
+
+def branch_ticket_id(pre, number):
+    """The id for a branch or title match: a Jira key other than the home one gives `KEY-N`, anything else `ticket_id(number)`."""
+    other = pre.upper()
+    return f"{other}-{number}" if other in jira_keys()[1:] else ticket_id(number)
+
+
+def same_ticket_key(tid):
+    """(group, number) of an id, or None. The current and retired prefixes share one group; each other Jira key is its own."""
+    if not (isinstance(tid, str) and ticket_re(anchored=True).match(tid)):
+        return None
+    pre, number = tid.rsplit("-", 1)
+    return (pre if pre in jira_keys()[1:] else prefix(), int(number))
 
 
 def branch_ticket_re():
@@ -212,10 +292,10 @@ def migrations_dir():
 TRACKERS = ("linear", "github", "jira")
 
 
-def tracker():
+def tracker(rows=None):
     """Ticket tracker named in the `Tracker` row: linear, github or jira. Unset reads as linear."""
     t = "linear"
-    for key, val in _rows():
+    for key, val in _rows() if rows is None else rows:
         if key == "Tracker" or key.startswith("Tracker ("):  # not the `Tracker scope` row
             m = re.search(r"`([^`]+)`", val)
             t = m.group(1).lower() if m else "linear"
@@ -424,8 +504,10 @@ if __name__ == "__main__":
             print(target_branch())
         elif sys.argv[1:] == ["chief-title"]:
             print(chief_thread_title())
+        elif sys.argv[1:] == ["jira-map"]:
+            print("\n".join("\t".join(r) for r in jira_map()))
         else:
-            raise SystemExit("usage: project_config.py no-ci|target|chief-title")
+            raise SystemExit("usage: project_config.py no-ci|target|chief-title|jira-map")
     except SystemExit as e:
         print(e, file=sys.stderr)
         sys.exit(2)

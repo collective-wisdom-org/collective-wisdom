@@ -218,8 +218,11 @@ def ticket_of(pr):
     if not m:
         title = pr.get("title")
         m = isinstance(title, str) and re.search(rf"\(({project_config.ticket_re().pattern})\)", title)
-        return project_config.ticket_id(int(m.group(1).rsplit("-", 1)[1])) if m else None
-    return project_config.ticket_id(int(m.group(2)))
+        if not m:
+            return None
+        pre, number = m.group(1).rsplit("-", 1)
+        return project_config.branch_ticket_id(pre, int(number))
+    return project_config.branch_ticket_id(m.group(1), int(m.group(2)))
 
 
 def drift(state, text, since):

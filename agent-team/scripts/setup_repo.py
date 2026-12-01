@@ -21,14 +21,14 @@ prefix_guess, product_guess (the repo name cut to A-Za-z0-9._-). Line 1 `placeho
 
 user creates user.md from the template when it is missing; the subscription figure applies only then.
 
---answers keys: product, tracker (`github`, `linear` or `jira`), tracker_scope (the Linear team name or Jira project key; `owner/repo` for
-github), prefix ([A-Z][A-Z0-9]*), repo (`owner/repo`), host, target, test, approver, login, ci (`none` when the repo has no CI, else left
+--answers keys: product, tracker (`github`, `linear` or `jira`), tracker_scope (the Linear team name, or one or more Jira project keys, comma separated, the first
+being the prefix; `owner/repo` for github), prefix ([A-Z][A-Z0-9]*), repo (`owner/repo`), host, target, test, approver, login, ci (`none` when the repo has no CI, else left
 out) and rules (a list of plain one-sentence strings, one per repo rule; `skip` means none). Always pass login. A value holds no backtick, `|` or newline and is at most 300 characters; product,
 tracker_scope and test take no `<` or `>` either.
 
 Question guesses (the Chief of Staff asks, one at a time, a bare reply takes the guess): GitHub login, the first of gh_logins (one login or a
 mapped_login is taken unasked; none: the user runs `gh auth login`); subscription dollars, `none`; tracker `github` (Linear: one follow-up,
-the team name; Jira: one follow-up, the project key, and write adds the Jira rows as `TODO(<login>)`; github: the scope is `owner/repo`);
+the team name; Jira: one follow-up, one or more Jira project keys, comma separated, and write adds the Jira rows as `TODO(<login>)`; github: the scope is `owner/repo`);
 prefix, prefix_guess; test command, test_guess (none: the user types one); repo rules, `skip`.
 
 On a first setup or a repair, write takes repo, host and target from the origin facts (the same as status) for each of them the answers leave out;
@@ -81,7 +81,8 @@ PROSE = r"<(?!https?://)[^<>]*>"
 READ_AS_ON = ("Publish release notes",)  # a missing row already reads as on; the template's `off` would change that
 RULES = "Repo rules: "
 RULE_BULLET = re.compile(r"- <[^<>]*>")
-JIRA = ("Jira site", "Jira project key", *(f"Jira status: {s}" for s in ("Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled")))
+JIRA_KEY_ROW = "Jira project key (one or more, comma separated; the first is the Issue identifier prefix)"
+JIRA_ROW = re.compile(r"Jira (?:site|project key|status(?: ([A-Z][A-Z0-9]*))?:)")
 TRACKER_ROWS = ("Tracker", "Tracker scope", "Linear team name")
 ANSWER_ROWS = {  # the rows an answer fills; on a repair it applies only while one of them is unset
     "product": ("Product name",), "approver": ("Approver",), "target": ("Merge target branch",), "ci": ("Required CI checks",),
@@ -461,9 +462,11 @@ def _tracker(lines, a, owner, fresh):
     elif t:
         _put(lines, "Tracker (`linear`, `github` or `jira`)", f"`{t}`", "Product name", "Tracker scope", "Issue identifier prefix")
     scope = a.get("tracker_scope")
+    now = t or (_get(project_config._parse("".join(lines)), "Tracker")[0] or "linear").lower()
+    if scope and now == "jira":
+        scope = ", ".join(_jira_keys(scope))
     if scope:
         _put(lines, "Tracker scope (`<TEAM>`)", f"`{scope}`", "Tracker", "Product name", "Issue identifier prefix")
-    now = t or (_get(project_config._parse("".join(lines)), "Tracker")[0] or "linear").lower()
     if now == "linear":
         if scope:
             _put(lines, "Linear team name (Linear only)", f"`{scope}`", "Tracker scope")
@@ -474,14 +477,47 @@ def _tracker(lines, a, owner, fresh):
     elif t:
         _drop(lines, "Linear team name")
         _drop(lines, "Linear project")
-    if t == "jira":
-        prev = "Issue identifier prefix"
-        for key in JIRA:
+    if now == "jira" and (t == "jira" or scope):
+        _jira_rows(lines, a, scope, owner)
+    elif t:
+        _drop_jira(lines)
+
+
+def _jira_keys(scope):
+    """The Jira project keys in a tracker_scope answer, or Fail(2)."""
+    keys = [k.strip() for k in scope.split(",")]
+    if not all(re.fullmatch(r"[A-Z][A-Z0-9]*", k) for k in keys) or len(set(keys)) != len(keys):
+        raise Fail(2, f"tracker_scope for jira must be one or more unique Jira project keys, comma separated, got '{scope}'")
+    return keys
+
+
+def _drop_jira(lines, keep=None):
+    """Drop every Jira row; with `keep` (a list of keys), only the per-key status rows of keys not in it."""
+    for i in reversed(range(len(lines))):
+        m = lines[i].lstrip().startswith("|") and JIRA_ROW.match(_cells(lines[i])[0])
+        if m and (keep is None or (m[1] and m[1] not in keep)):
+            del lines[i]
+
+
+def _jira_rows(lines, a, scope, owner):
+    """The Jira rows: the keys from tracker_scope, the plain status map, and a status map per key after the first. Set rows stay."""
+    keys = [k.strip() for k in scope.split(",")] if scope else []
+    row, unset = _get(project_config._parse("".join(lines)), "Issue identifier prefix")
+    pre = a.get("prefix") or (None if unset else row)
+    if keys and pre and pre != keys[0]:
+        raise Fail(2, f"prefix {pre} must equal the first Jira project key {keys[0]} of tracker_scope '{scope}'")
+    if keys:
+        _drop_jira(lines, keys)
+    prev = "Issue identifier prefix"
+    for key in ("Jira site", JIRA_KEY_ROW, *(f"Jira status: {s}" for s in project_config.JIRA_STATES)):
+        cell = f"`{', '.join(keys)}`" if keys and key == JIRA_KEY_ROW else f"TODO({owner})"
+        _put(lines, key, cell, prev, overwrite=bool(keys) and key == JIRA_KEY_ROW)
+        prev = key.split(" (")[0]
+    for k in keys[1:]:
+        for s in project_config.JIRA_STATES:
+            key = f"Jira status {k}: {s}"
             _put(lines, key, f"TODO({owner})", prev, overwrite=False)
             prev = key
-    elif t:
-        for key in JIRA:
-            _drop(lines, key)
 
 
 def _rules(lines, rules, ph_only=False):

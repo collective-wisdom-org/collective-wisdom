@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -358,3 +359,55 @@ def test_chief_title_cli(tmp_path, row, out, code):
     assert (p.stdout, p.returncode) == (out, code)
     if code:
         assert "Issue identifier prefix" in p.stderr
+
+
+STATES = ("Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled")
+PLAIN = "".join(f"| Jira status: {s} | `{n}` |\n" for s, n in zip(STATES, ("Backlog", "To Do", "Doing", "Review", "Done", "Dropped")))
+DEF_MAP = "".join(f"| Jira status DEF: {s} | `{n}` |\n" for s, n in zip(STATES, ("To Do", "Selected", "Doing", "Review", "Done", "Discard")))
+
+
+def _jira(keys, extra="", prefix="ABC", plain=PLAIN):
+    return (
+        f"| Key | Value |\n|---|---|\n| Tracker | `jira` |\n| Issue identifier prefix | `{prefix}` |\n"
+        f"| Jira project key (one or more, comma separated; the first is the Issue identifier prefix) | `{keys}` |\n{plain}{extra}"
+    )
+
+
+@pytest.mark.parametrize("text, keys, def_todo, error", [
+    (_jira("ABC"), ("ABC",), None, None),  # one key: today's file, the plain map
+    (_jira("ABC, DEF", DEF_MAP), ("ABC", "DEF"), "Selected", None),  # a per-key map
+    (_jira("ABC,DEF"), ("ABC", "DEF"), "To Do", None),  # both keys share the plain map
+    (_jira("ABC, DEF", DEF_MAP.replace("`Selected`", "TODO(me)")), None, None, "Jira status DEF: Todo"),  # a half-filled map never falls back
+    (_jira("DEF, ABC"), None, None, "first being the Issue identifier prefix"),
+    (_jira("ABC, ABC"), None, None, "unique keys"),
+    (_jira("ABC, def"), None, None, "unique keys"),
+    (_jira("ABC, DEF", plain=PLAIN.replace("`To Do`", "`Backlog`")), None, None, "share a status name"),
+    (_jira("ABC").replace("| Tracker | `jira` |\n", ""), None, None, "no Jira project key"),
+])
+def test_jira_keys_and_map(text, keys, def_todo, error):
+    rows = project_config._parse(text)
+    if error:
+        with pytest.raises(SystemExit, match=error):
+            project_config.jira_map(rows)
+        return
+    assert project_config.jira_keys(rows) == keys
+    got = {(k, st): n for k, st, n in project_config.jira_map(rows)}
+    assert [k for k, _ in got if _ == "Backlog"] == list(keys)
+    assert got[("ABC", "Todo")] == "To Do" and got[("ABC", "Canceled")] == "Dropped"
+    assert got.get(("DEF", "Todo")) == def_todo
+
+
+def test_jira_map_cli_and_ids(tmp_path, monkeypatch):
+    md = tmp_path / "project.md"
+    md.write_text(_jira("ABC, DEF", DEF_MAP) + "| Retired issue prefixes | `OLD<5` |\n")
+    env = {**os.environ, "PROJECT_MD": str(md)}
+    cli = subprocess.run([sys.executable, "-I", str(Path(project_config.__file__)), "jira-map"], env=env, capture_output=True, text=True)
+    assert cli.returncode == 0 and cli.stdout.splitlines()[1] == "ABC\tTodo\tTo Do" and cli.stdout.splitlines()[-1] == "DEF\tCanceled\tDiscard"
+    md.write_text(_jira("ABC, DEF", DEF_MAP.replace("`Review`", "TODO(me)")))
+    assert subprocess.run([sys.executable, "-I", str(Path(project_config.__file__)), "jira-map"], env=env, capture_output=True).returncode == 2
+    md.write_text(_jira("ABC, DEF") + "| Retired issue prefixes | `OLD<5` |\n")
+    monkeypatch.setenv("PROJECT_MD", str(md))
+    assert project_config.prefixes() == ("ABC", "DEF", "OLD")
+    assert [bool(project_config.ticket_re(True).match(t)) for t in ("ABC-1", "DEF-1", "OLD-1", "XYZ-1")] == [True, True, True, False]
+    assert [project_config.branch_ticket_id(p, n) for p, n in (("def", 12), ("abc", 12), ("old", 3), ("old", 7))] == ["DEF-12", "ABC-12", "OLD-3", "ABC-7"]
+    assert [project_config.same_ticket_key(t) for t in ("DEF-12", "ABC-12", "OLD-12", "XYZ-1")] == [("DEF", 12), ("ABC", 12), ("ABC", 12), None]
