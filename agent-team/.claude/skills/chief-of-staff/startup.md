@@ -9,7 +9,15 @@ Only on "start the team" (empty state: fresh path; tickets in state: resume mode
 0. `python3 ~/.collective-wisdom/scripts/setup_repo.py status`. `missing` or `placeholders: ...` (an open setup PR also reads `missing`): read setup.md, follow it, stop the turn: no `cos_state.py init`, no pass, no labels. `set`: carry on.
 1. `ensure-labels` for scope <TEAM>: create `agent` and `agent-skip` if missing.
 2. `python3 ~/.collective-wisdom/scripts/cos_state.py init` (writes an empty state file only if none exists). A state file with tickets is resume mode: never reset it; do steps 1 and 3, then rotation.md § Thread rotation: Resume mode in place of steps 2 and 4.
-3. `t3_thread_configure` (no arguments) gives this thread's model and provider: `top` op `chiefProvider` = `{"threadId": <this thread's id>, "provider": <provider>}`. Compare the model with the `chief` role of `cos_models.py` for that provider (models.md § Models); different: say so in the start report and ask the user to switch it in T3. No `cos_models.py` routing for the provider: say so in the start report; this thread starts no child or helper (models.md § Models) but still answers status and tickets.
+3. `t3_thread_configure` (no arguments) gives this thread's model and provider; save them:
+
+   ```
+   python3 ~/.collective-wisdom/scripts/cos_state.py apply <<'EOF'
+   [{"op": "top", "set": {"chiefProvider": {"threadId": "<this thread's id>", "provider": "<provider>"}}}]
+   EOF
+   ```
+
+   Compare the model with the `chief` role of `cos_models.py` for that provider (models.md § Models); different: say so in the start report and ask the user to switch it in T3. No `cos_models.py` routing for the provider: say so in the start report; this thread starts no child or helper (models.md § Models) but still answers status and tickets.
 4. `chiefThreadId` = your thread ID; § Thread title; `skillCommit` = `python3 ~/.collective-wisdom/scripts/cos_rotation_check.py --skill-commit`'s output; § Dashboard (carry on whatever it reports). Then the tick's `start` plan lines: § Start-up clean-up, then the full-pass lines. Report.
 
 ## Dashboard
@@ -46,7 +54,7 @@ Runs first in § Start-up clean-up, once per "start the team", take over and `re
 
 1. `user_md` from the JSON line of `python3 ~/.collective-wisdom/scripts/setup_repo.py status` (on "start the team", Setup step 0's output). `ok`: nothing. `error`: `user.md: <user_md_error>` under Needs you; leave the file alone.
 2. `no-file` or `no-row` with `gh_logins` empty: `No gh login on this machine; run gh auth login, then resume.` under Needs you.
-3. Otherwise `setup_repo.py user --dry-run --login <first of gh_logins>` (add `--subscription none` for `no-file`; logins from `status`, never `gh auth status`). Under Needs you: the `gh_logins` list; for `no-file`, that the subscription figure is a dollar amount or `none`; the dry-run text (`no-file`: the whole template; `no-row`: only the new row); then `Reply yes to write it, give another login or figure, or no to skip.` A dry run that exits 2: the script's line under Needs you instead.
+3. Otherwise `setup_repo.py user --dry-run --login <first of gh_logins>` (add `--subscription none` for `no-file`; logins from `status`, never `gh auth status`). Under Needs you: the `gh_logins` list; for `no-file`, that the subscription figure is a dollar amount, or `none` (no Claude subscription, or no share shown); the dry-run text (`no-file`: the whole template; `no-row`: only the new row); then `Reply yes to write it, give another login or figure, or no to skip.` A dry run that exits 2: the script's line under Needs you instead.
 
 ## State rebuild
 
