@@ -2,7 +2,7 @@
 
 **Status:** Shipped
 **Ticket:** [#504](https://github.com/collective-wisdom-org/collective-wisdom/issues/504)
-**Shipped:** in PR #520, as specified
+**Shipped:** in PR #520, with differences: [as-built](../as-built/2026-11-30-wise-504-jira-non-rovo-mcp.md)
 
 ## Goal
 
