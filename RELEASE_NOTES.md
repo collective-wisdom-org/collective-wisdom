@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 support several Jira projects, each with its own status map (WISE-503) (#519)
+
+Merged 2026-12-01 3:20 am UTC.
+
+A repo on Jira can list several project keys, comma separated, in the `Jira project key` row (the first is the issue prefix), and give any key its own `Jira status K: S` rows. Setup question 3 takes the list. A one-key `project.md` is unchanged.
+
 ## 2026-12-01 route Chief of Staff roles on Codex and custom provider instances (WISE-505) (#518)
 
 Merged 2026-12-01 2:30 am UTC.
