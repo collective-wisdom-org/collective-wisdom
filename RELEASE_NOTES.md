@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 fill first setup from status facts (WISE-511) (#515)
+
+Merged 2026-12-01 12:36 am UTC.
+
+A first `set up this repo` now writes the repo and merge target that `status` already found, so a repo whose default branch is not `main` gets the right branch in `project.md` and in the printed PR command. The Chief of Staff docs also show the full `top` op and explain `none` for the subscription question.
+
 ## 2026-11-23 show the subscription share on dashboard cards (WISE-500) (#502)
 
 Merged 2026-11-23 3:49 am UTC.
