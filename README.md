@@ -39,7 +39,8 @@ This repo runs its own Chief of Staff the way an app does: from the machine inst
 - T3 Code, for the Chief of Staff and child threads (the skills call its thread tools)
 - A ticket tracker: Linear (the Linear MCP), GitHub Issues (no extra tool) or Jira (the Atlassian Rovo MCP). See Choosing a tracker
 - GitHub CLI (`gh`), used through `~/.collective-wisdom/scripts/gh.sh`; see `agent-team/docs/agents/github-auth.md`
-- Python 3 and `pytest` (for example `uvx pytest`) to run the script tests
+- Python 3.10 or newer, to run `install.sh` and the scripts
+- `pytest` (for example `uvx pytest`), to run the script tests
 - Superpowers skills used by the ship loop: `brainstorming`, `writing-plans`, `using-git-worktrees`, `executing-plans`, `subagent-driven-development` and `verification-before-completion`
 
 What works on which harness and tracker: [docs/compatibility.md](docs/compatibility.md).
@@ -48,7 +49,7 @@ What works on which harness and tracker: [docs/compatibility.md](docs/compatibil
 
 An app commits one file from the team: `docs/agents/project.md`. From an empty repo to a running Chief of Staff:
 
-1. Install the prerequisites listed under Requirements: T3 Code; `gh` signed in (`gh auth login`, see `agent-team/docs/agents/github-auth.md`); Python 3 and `pytest`; the superpowers skills, installed globally.
+1. Install the prerequisites listed under Requirements: T3 Code; `gh` signed in (`gh auth login`, see `agent-team/docs/agents/github-auth.md`); Python 3.10 or newer (for `install.sh` and the scripts) and `pytest` (for the script tests); the superpowers skills, installed globally.
 2. Install the team on the machine once, if you have not: see Install on a machine.
 3. In T3 Code, start a Chief of Staff thread from the app's root checkout on the merge target branch and say `set up this repo` (or `start the team`; in a repo with no `docs/agents/project.md` it does the same). The Chief of Staff asks a few questions one at a time, each with its guess in brackets: your GitHub login (only when you have more than one), the subscription figure (only the first time on a machine), the tracker, the issue prefix, the test command and any repo rules. It writes `docs/agents/project.md` and a `.agent-team/` line in `.gitignore` on an `agent-team-setup` branch in a temporary worktree, asks before it creates the branch and worktree, commits, pushes or opens the PR (the read-only checks run without asking). It offers to remove an old app's copied team files in the same PR, and it never pushes to the merge target.
 4. Merge the setup PR on GitHub, pull the root checkout, and say `start the team`. These rows of `docs/agents/project.md` are set to their defaults, and you can change them later by saying `set up this repo` again or by editing the file:
@@ -96,7 +97,7 @@ A `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.claude/CLAUDE.md`, `~/.
 
 Per-machine settings (the GitHub login for each repo, your Claude subscription figure, the active children cap and the spec and build lane limits) live in `~/.config/collective-wisdom/user.md`, not in a repo's `project.md`. See `agent-team/docs/agents/github-auth.md` § Account per repo.
 
-The installer refuses a clone that is not its own git repo root, and a linked worktree. It does not take a path: any argument but `--dry-run` (a path, or an old flag such as `--update`) exits 2, points at the removal command below and writes nothing.
+The installer refuses a clone that is not its own git repo root, a linked worktree, and a `python3` that is missing or older than 3.10 (exit 1, before any write, also with `--dry-run`). It does not take a path: any argument but `--dry-run` (a path, or an old flag such as `--update`) exits 2, points at the removal command below and writes nothing.
 
 ## Moving an app off the copied team
 
