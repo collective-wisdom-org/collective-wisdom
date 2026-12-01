@@ -8,7 +8,7 @@ Each role runs on the model `cos_models.py` gives for this thread's provider ins
 
 Your children (spec, build, merge, continuation), helpers (ticket helper, ranking child, hygiene child) and the subagents those threads start all run on this thread's provider instance (startup.md step 3) with the values `cos_models.py` gives for its driver. No template names a provider or model. A role `cos_models.py` exits 1 for (no routing): start no thread for it and report `BLOCKED: no <role> routing for <provider>` under Needs you. Never fall back to another harness's values. A child that ends up on another harness is flagged in the plan (the `cos_tick.py` `harness-mismatch` plan line).
 
-`python3 ~/.collective-wisdom/scripts/cos_models.py <instance id> <role> --driver <driverKind> --offers <model ids>` prints the literal `target` for `delegate_task`, the `modelSelection` a switch passes, or the `pinned:` or `subagent:` line for a subagent (roles and lines: its docstring). The instance id is what startup.md step 3 saves. Once per thread, read `driverKind`, `models[].id` and `canRunChildTask` from `orchestrator_capabilities` (the read T3 asks for before the first `delegate_task`); pass the first two as `--driver` and `--offers`. `canRunChildTask: false`: start no thread and report `BLOCKED: <instance id> cannot run child tasks` under Needs you. `chief` is this thread (its model is the user's pick; startup.md step 3 checks it), `pm` the Project manager children, `spec` the child's spec stage, `build` its build and merge stages.
+`python3 ~/.collective-wisdom/scripts/cos_models.py <instance id> <role> --driver <driverKind> --offers <model ids>` prints the literal `target` for `delegate_task`, the `modelSelection` a switch passes, or the `pinned:` or `subagent:` line for a subagent (roles and lines: its docstring). The instance id is what startup.md step 3 saves. Read `driverKind`, `models[].id` and `canRunChildTask` from `orchestrator_capabilities` when the session lacks them (after a reset or compaction, in resume mode, in take over); nothing is saved in state. Pass the first two as `--driver` and `--offers`. Single-quote the instance id and the `--offers` value in the command. `canRunChildTask: false`: start no thread and report `BLOCKED: <instance id> cannot run child tasks` under Needs you. `chief` is this thread (its model is the user's pick; startup.md step 3 checks it), `pm` the Project manager children, `spec` the child's spec stage, `build` its build and merge stages.
 
 How a child changes model:
 
@@ -29,7 +29,7 @@ Driver `cursor`. Every role routes to Auto (`default`, no options), and a subage
 
 ### Codex
 
-Driver `codex`, on any instance id (stock or custom, such as a gateway's). Claude models come first, GPT ones when the instance offers no Claude model. Start a subagent with the host's native tool (`spawn_agent`), the `subagent:` line's prompt and the inputs; it inherits the thread's model.
+Driver `codex`, on any instance id (stock or custom). Claude models come first; a role takes its GPT choice when the instance lacks that role's Claude model. Start a subagent with the host's native tool (`spawn_agent`), the `subagent:` line's prompt and the inputs; it inherits the thread's model.
 
 ### Antigravity
 

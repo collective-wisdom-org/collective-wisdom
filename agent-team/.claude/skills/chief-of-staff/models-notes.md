@@ -16,7 +16,7 @@ Mid-thread build configure is a no-op because spec and build both route to `defa
 
 ### Codex
 
-Claude models come first: they keep the Claude Code tiers and `prices.json` prices them, so `agent_usage.py` and the No Hands cost cap work. A GPT ticket is `cost unknown`. The stock instance offers GPT only, so it takes `gpt-6-astra` for spec and `gpt-5.6-terra` for the rest, guessed from the names; change one in `cos_models.py`. Every listed Codex model offers `reasoningEffort` at `medium` and `high`.
+Claude models come first: they keep the Claude Code tiers and `prices.json` prices them, so `agent_usage.py` and the No Hands cost cap work. A role takes its GPT choice when the instance lacks that role's Claude model; a GPT ticket is `cost unknown`. The stock instance offers GPT only: `gpt-6-astra` for spec, `gpt-5.6-terra` for the rest (guessed from the names; change one in `cos_models.py`). Every listed Codex model offers `reasoningEffort` at `medium` and `high`.
 
 Codex has no agent files: a subagent takes its role doc as the prompt and inherits the thread's model, so code and security review run on the build model, not Opus, until the native tool's model argument is confirmed. A model the instance lacks blocks the role (`BLOCKED: no <role> routing ...`), never the instance default.
 

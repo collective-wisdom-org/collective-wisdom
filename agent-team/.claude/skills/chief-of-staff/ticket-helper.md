@@ -10,7 +10,7 @@ A one-shot thread that writes the ticket (this thread reads no code and writes n
 2. Save nothing to state; don't call `task_status`.
 3. Reply `On it: [ticket helper](<link>).` with the response's `link`.
 
-`orchestrator_capabilities` (session.md § Tools): only in the turn that makes this thread's first `delegate_task`, child or helper. Write the `Writing ticket:` line yourself: describe the ticket, don't quote the message. One helper per message, even for several tickets.
+`orchestrator_capabilities` (session.md § Tools): only in the turn that makes this thread's first `delegate_task`, child or helper, at startup.md step 3, or when the session lacks the instance's `driverKind` and model ids. Write the `Writing ticket:` line yourself: describe the ticket, don't quote the message. One helper per message, even for several tickets.
 
 ```
 TICKET HELPER. Chief of Staff thread: <this thread's id>[ Request from <sender thread id> item <item id>.]

@@ -38,14 +38,6 @@ def pins(provider_dir, models):
 
 SUBAGENTS = ["implementer", "documenter", "compacter", "code-review", "security-review"]
 READ_ONLY = ("documenter", "code-review", "security-review")
-# Each Codex thread role: its Claude choice, then its GPT choice.
-CODEX = {
-    "chief": [("claude-sonnet-5-5", "medium"), ("gpt-5.6-terra", "medium")],
-    "ticket-helper": [("claude-sonnet-5-5", "high"), ("gpt-5.6-terra", "high")],
-    "pm": [("claude-sonnet-5-5", "medium"), ("gpt-5.6-terra", "medium")],
-    "spec": [("claude-opus-5-5", "medium"), ("gpt-6-astra", "medium")],
-    "build": [("claude-sonnet-5-5", "high"), ("gpt-5.6-terra", "high")],
-}
 GPT = "gpt-5.6-terra,gpt-6-astra"
 NONE = "cos_models: no {} routing for codex: offers none of gpt-5.5"
 
@@ -68,14 +60,21 @@ SHEET = [
 ]
 SHEET += [(["claudeAgent", r], 0, [p]) for r, p in zip(SUBAGENTS, pins(".claude", ["sonnet"] * 3 + ["opus"] * 2))]
 SHEET += [(["cursor", r], 0, [p]) for r, p in zip(SUBAGENTS, pins(".cursor", ["inherit"] * 5))]
-for role, ((first, level), (second, _)) in CODEX.items():
-    gw = ["--driver", "codex", "--offers", f"{first},claude-opus-5-5,claude-sonnet-5-5"]
-    SHEET += [
-        (["codex", role], 0, thread_lines(role, "codex", first, level)),
-        (["codex_gw", role] + gw, 0, thread_lines(role, "codex_gw", first, level)),
-        (["codex", role, "--offers", GPT], 0, thread_lines(role, "codex", second, level)),
-        (["codex", role, "--offers", "gpt-5.5"], 1, [NONE.format(role)]),
-    ]
+GW = ["--driver", "codex", "--offers", "claude-sonnet-5-5,claude-opus-5-5"]
+SHEET += [
+    # The instance id, stock or custom, reaches target and modelSelection; Claude first when offered.
+    (["codex", "build"], 0, thread_lines("build", "codex", "claude-sonnet-5-5", "high")),
+    (["codex_gw", "build"] + GW, 0, thread_lines("build", "codex_gw", "claude-sonnet-5-5", "high")),
+    (["codex_gw", "chief"] + GW, 0, thread_lines("chief", "codex_gw", "claude-sonnet-5-5", "medium")),
+    # A role takes its GPT choice when the instance lacks that role's Claude model.
+    (["codex", "spec", "--offers", GPT], 0, thread_lines("spec", "codex", "gpt-6-astra", "medium")),
+    (["codex", "build", "--offers", GPT], 0, thread_lines("build", "codex", "gpt-5.6-terra", "high")),
+    (["codex", "spec", "--offers", "claude-sonnet-5-5,gpt-6-astra"], 0, thread_lines("spec", "codex", "gpt-6-astra", "medium")),
+    (["codex", "build", "--offers", "gpt-5.5"], 1, [NONE.format("build")]),
+    # An instance id that is not printable is quoted in the exit-1 lines.
+    (["bad\x1b[2Jid", "spec", "--driver", "antigravity"], 1, ['cos_models: no spec routing for "bad\\u001b[2Jid"']),
+    (["codex", "spec", "--offers", "gpt-5.5\x1b[2J"], 1, ['cos_models: no spec routing for codex: offers none of "gpt-5.5\\u001b[2J"']),
+]
 for role in SUBAGENTS:
     prompt = f"subagent: model: inherit; prompt: Read ~/.collective-wisdom/docs/agents/{role}.md and follow it." + (" Do not edit files." if role in READ_ONLY else "")
     SHEET += [(["codex", role], 0, [prompt]), (["codex_gw", role, "--driver", "codex", "--offers", "gpt-5.5"], 0, [prompt])]

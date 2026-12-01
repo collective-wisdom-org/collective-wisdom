@@ -32,7 +32,7 @@ Why, per role:
     implementer, documenter, compacter: routine edits and checks on the cheaper tier.
     code-review, security-review: a missed bug costs more than the review.
 Cursor routes every role to default Auto (`default`, no options); its subagents inherit the parent's model.
-Codex lists Claude models first (the Claude Code tiers; prices.json prices them) and GPT models second (`reasoningEffort`); its subagents inherit the thread's model.
+Codex lists Claude models first (the Claude Code tiers; prices.json prices them) and GPT models second (`reasoningEffort`); a role takes its GPT choice when the instance lacks that role's Claude model; its subagents inherit the thread's model.
 """
 
 import json
@@ -132,6 +132,11 @@ def _parse(argv):
     return args[0], args[1], flags
 
 
+def _show(value):
+    """A value that is not printable goes out as JSON, so control characters never reach the Chief of Staff's output."""
+    return value if value.isprintable() else json.dumps(value)
+
+
 def main(argv):
     if argv in (["-h"], ["--help"]):
         print(__doc__)
@@ -147,7 +152,7 @@ def main(argv):
         return 2
     row = MODELS.get(flags.get("--driver", instance), {}).get(role)
     if row is None:
-        print(f"cos_models: no {role} routing for {instance}")
+        print(f"cos_models: no {role} routing for {_show(instance)}")
         return 1
     lines = []
     for key, value in row.items():
@@ -156,7 +161,7 @@ def main(argv):
             continue
         choice = next((c for c in value if offers is None or c["model"] in offers), None)
         if choice is None:
-            print(f"cos_models: no {role} routing for {instance}: offers none of {', '.join(offers)}")
+            print(f"cos_models: no {role} routing for {_show(instance)}: offers none of {_show(', '.join(offers))}")
             return 1
         lines.append(f"{key}: {json.dumps({ID_KEY[key]: instance, **choice}, separators=(',', ':'))}")
     print("\n".join(lines))
