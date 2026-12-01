@@ -93,13 +93,15 @@ The run ends with `installed collective-wisdom <sha> [<tag>] from <clone>` and, 
 - A real file or folder, or a link to somewhere else, where a skill or agent link should go. (At `~/.collective-wisdom` itself this is not a TODO: the installer refuses and exits before writing anything, so remove it and run again.) The installer never replaces it; move or remove yours and run again.
 - A `~/.claude/settings.json` that is not valid JSON, or whose `hooks.Stop` is not a list, and the same for `~/.cursor/hooks.json` and any event list under its `hooks`. It is left alone; add the hooks by hand.
 - A `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` that cannot be read as text, or has only one of the two marker comments. It is left alone; fix the file.
+- A `CODEX_HOME` that is not an absolute path, is outside your home folder, or is a folder that does not exist. Nothing is written there; add the instruction block to its `AGENTS.md` by hand, or rerun with `CODEX_HOME` set to an existing folder under your home folder.
+- A `$CODEX_HOME/AGENTS.md` that cannot be read as text, or has only one of the two marker comments. It is left alone; fix the file.
 - A `~/.cursor/rules/collective-wisdom.mdc` that is a folder or cannot be read as text. It is left alone; fix the path.
 - `claude` not on PATH. The plugin install command is listed to run by hand.
 - A plugin install that failed. The command and the last line of its output are listed.
 - A plugin update that failed, or that ran but left the installed version older than the clone's. The command and the last line of its output (or the version still installed) are listed.
 - A clone whose `mods/agent-gantt/.claude-plugin/plugin.json` has no readable version, so it is unknown whether the plugin needs an update. The file and the update command are listed.
 
-A `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.cursor/rules/collective-wisdom.mdc` that is itself a link (dotfiles) is written at its target, so the link stays.
+A `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `$CODEX_HOME/AGENTS.md` or `~/.cursor/rules/collective-wisdom.mdc` that is itself a link (dotfiles) is written at its target, so the link stays.
 
 Per-machine settings (the GitHub login for each repo, your Claude subscription figure, the active children cap and the spec and build lane limits) live in `~/.config/collective-wisdom/user.md`, not in a repo's `project.md`. See `agent-team/docs/agents/github-auth.md` § Account per repo.
 
