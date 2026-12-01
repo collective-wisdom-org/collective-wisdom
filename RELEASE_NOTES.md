@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 help agents find the team when adopting it in an existing repo (WISE-513) (#517)
+
+Merged 2026-12-01 1:24 am UTC.
+
+Codex threads that run through a gateway can now get the agent team instruction: run `CODEX_HOME=<gateway folder> ./install.sh` once. The instruction also says collective-wisdom is skills and scripts, not a tool, and `set up this repo` now reaches the chief-of-staff skill in any thread.
+
 ## 2026-12-01 require Python 3.10 and say so when python3 is older (WISE-510) (#514)
 
 Merged 2026-12-01 12:37 am UTC.
