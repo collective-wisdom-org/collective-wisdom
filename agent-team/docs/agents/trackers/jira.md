@@ -12,7 +12,7 @@ Each operation names the call, then its tool on each server: `call` (`RovoTool` 
 |---|---|---|
 | search | `searchJiraIssuesUsingJql` | `jira_search` |
 | get | `getJiraIssue` | `jira_get_issue` |
-| comments | `listJiraIssueComments` | `jira_get_issue` with `comment_limit` (comments come inline) |
+| comments | `listJiraIssueComments` | `jira_get_issue` with `include=comments` and `comment_limit` (comments come inline) |
 | field meta | `getJiraIssueTypeMetaWithFields` | `jira_get_project_issue_types`, then `jira_get_create_fields` (`project_key`, `issue_type_id`); `jira_search_fields` only to find a custom field |
 | create | `createJiraIssue` | `jira_create_issue` |
 | edit | `editJiraIssue` | `jira_update_issue` (`fields` JSON) |
@@ -83,7 +83,7 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `read-comments`
 
-`comments` (`listJiraIssueComments` / `jira_get_issue`) with the key. On `mcp-atlassian`, `comment_limit` (up to 100) sets how many come inline.
+`comments` (`listJiraIssueComments` / `jira_get_issue`) with the key. On `mcp-atlassian`, pass `include=comments` and `comment_limit` (up to 100) to set how many come inline; a trimmed `fields` list alone returns no comments.
 
 ### `create-ticket`
 
