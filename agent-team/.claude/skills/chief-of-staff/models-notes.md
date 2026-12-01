@@ -14,6 +14,12 @@ Auto bills at the list price of the routed model, which the run store does not n
 
 Mid-thread build configure is a no-op because spec and build both route to `default`. Keep approval risk tolerance strict until `readonly` MCP enforcement is proven (G4). The WISE-441 trial ([#441](https://github.com/collective-wisdom-org/collective-wisdom/issues/441)) results: the 2026-11-15 entry under Runs in `docs/compatibility.md`.
 
-### Codex and Antigravity
+### Codex
 
-Provider id not recorded yet. `cos_models.py` has no routing for either (no role is routed). A Chief of Staff there reports status and tickets but starts no child or helper (models.md § Models).
+Claude models come first: they keep the Claude Code tiers and `prices.json` prices them, so `agent_usage.py` and the No Hands cost cap work. A role takes its GPT choice when the instance lacks that role's Claude model; a GPT ticket is `cost unknown`. The stock instance offers GPT only: `gpt-6-astra` for spec, `gpt-5.6-terra` for the rest (guessed from the names; change one in `cos_models.py`). Every listed Codex model offers `reasoningEffort` at `medium` and `high`.
+
+Codex has no agent files: a subagent takes its role doc as the prompt and inherits the thread's model, so code and security review run on the build model, not Opus, until the native tool's model argument is confirmed. A model the instance lacks blocks the role (`BLOCKED: no <role> routing ...`), never the instance default.
+
+### Antigravity
+
+Provider id not recorded yet. `cos_models.py` has no routing (no role is routed). A Chief of Staff there reports status and tickets but starts no child or helper (models.md § Models).

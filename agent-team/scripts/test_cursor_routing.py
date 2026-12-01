@@ -19,7 +19,7 @@ def routed_models():
     for f in sorted((ROOT / ".cursor" / "agents").glob("*.md")):
         found += [(f.name, m) for m in re.findall(r"^model:\s*(\S+)", f.read_text(), re.M)]
     for role, row in cos_models.MODELS["cursor"].items():
-        found += [(f"cos_models.py cursor {role}", v["model"]) for k, v in row.items() if k != "pinned"]
+        found += [(f"cos_models.py cursor {role}", c["model"]) for choices in row.values() if isinstance(choices, list) for c in choices]
         found += [(f"cos_models.py cursor {role}", m) for m in re.findall(r"model: (\S+)", row.get("pinned", ""))]
     for f in sorted(SKILLS.glob("**/*.md")):
         found += [(str(f.relative_to(ROOT)), m) for m in re.findall(r'[iI]nstanceId: "cursor", model: "([^"]+)"', f.read_text())]
