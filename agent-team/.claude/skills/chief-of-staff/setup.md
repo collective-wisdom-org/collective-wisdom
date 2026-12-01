@@ -14,12 +14,12 @@ Read on `set up this repo`, or when startup.md § Setup step 0 says `missing` or
 
 ## The questions
 
-One at a time; a bare reply is the guess.
+One at a time; a bare reply is the guess. `write` fills `repo`, `host` and the merge target from `status` on a first setup or repair; leave them out of the answers unless the user changes one.
 
 | # | Question | Ask when |
 |---|---|---|
 | 1 | Which GitHub login for this repo? | `gh_logins` has more than one login and `mapped_login` is empty. No login: stop with "run `gh auth login`, then say `set up this repo` again". |
-| 2 | How many dollars of Claude subscription usage (API equivalent) do you want counted? A number or `none`. | `user_md_exists` is false |
+| 2 | How many dollars of Claude subscription usage (API equivalent) do you want counted? A number, or `none` (no Claude subscription, or no share shown). | `user_md_exists` is false |
 | 3 | Which tracker: `github`, `linear` or `jira`? Then the Linear team name or the Jira project key (`tracker_scope`). | always |
 | 4 | What issue prefix? (`[A-Z][A-Z0-9]*`, else ask again) | always |
 | 5 | What command runs the tests? | always |
