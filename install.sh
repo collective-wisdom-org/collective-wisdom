@@ -204,10 +204,19 @@ machine_install() {
   MTODOS=()
   GANTT_RESTART=0
   msay() { if [ "$DRY" -eq 1 ]; then echo "[dry-run] $*"; else echo "$*"; fi; }
-  local ROOT TOP gitdir common sha tag s a p status f cursor_entries todo ev timeout cmd item stop_first stop_second gantt line versions why out
+  local ROOT TOP gitdir common sha tag s a p status f cursor_entries todo ev timeout cmd item stop_first stop_second gantt line versions why out pyver
   ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   MCLONE="$ROOT"
   { [ -n "${HOME:-}" ] && [ -d "$HOME" ]; } || { echo "Refusing: HOME is not set to a folder." >&2; exit 1; }
+  # The scripts need Python 3.10 (sys.stdlib_module_names). Compare in bash, so the check runs on any Python, 2 included.
+  pyver="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" || pyver=""
+  case "$pyver" in
+    [0-9]*.[0-9]*) ;;
+    *) echo "Refusing: python3 was not found. The agent team needs Python 3.10 or newer as python3 on PATH. Install one (for example brew install python@3.12 or uv python install 3.12) and run ./install.sh again." >&2; exit 1 ;;
+  esac
+  if [ "${pyver%%.*}" -lt 3 ] || { [ "${pyver%%.*}" -eq 3 ] && [ "${pyver#*.}" -lt 10 ]; }; then
+    echo "Refusing: python3 is $pyver, and the agent team needs Python 3.10 or newer. Install a newer one (for example brew install python@3.12 or uv python install 3.12), put it first on PATH as python3, and run ./install.sh again." >&2; exit 1
+  fi
   git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1 || { echo "Refusing: $ROOT is not a git repo." >&2; exit 1; }
   TOP="$(cd "$(git -C "$ROOT" rev-parse --show-toplevel)" && pwd -P)"
   [ "$TOP" = "$ROOT" ] || { echo "Refusing: $ROOT is inside the git repo at $TOP, not its own repo root." >&2; exit 1; }

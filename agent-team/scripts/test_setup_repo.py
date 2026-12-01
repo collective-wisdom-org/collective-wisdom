@@ -289,6 +289,32 @@ def test_write_rejects_bad_answers_and_writes_nothing(repo, capsys, bad):
     assert not (repo[1] / "docs").exists() and not (repo[1] / ".gitignore").exists()
 
 
+@pytest.mark.parametrize("head, extra, github, code, target, repo_row", [
+    ("dev", {}, True, 0, "dev", "`Foo/my-app`"),
+    ("dev", {"target": "main"}, True, 0, "main", "`Foo/my-app`"),
+    ("dev", {"repo": "Bar/other"}, True, 0, "dev", "`Bar/other`"),
+    ("dev", {"repo": None}, False, 2, None, None),
+])
+def test_write_fills_repo_and_target_from_the_origin(repo, capsys, tmp_path, monkeypatch, head, extra, github, code, target, repo_row):
+    bare = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", head, str(bare))
+    git(repo[0], "remote", "add", "origin", str(bare))
+    git(repo[0], "push", "-q", "origin", f"main:{head}")
+    if github:  # `remote get-url` expands insteadOf, so fake the GitHub URL and keep the real ls-remote
+        real = sr._git
+        monkeypatch.setattr(sr, "_git", lambda a, cwd, **kw: "https://github.com/Foo/my-app.git" if a[:2] == ["remote", "get-url"] else real(a, cwd, **kw))
+    answers = {k: v for k, v in GITHUB.items() if k != "repo"}
+    answers.update({k: v for k, v in extra.items() if v})
+    got, out, err = run(capsys, "write", "--root", repo[0], "--dir", repo[1], "--answers", json.dumps(answers), "--next")
+    assert got == code
+    if code:
+        assert "a first setup needs: repo" in err and not (repo[1] / "docs").exists()
+    else:
+        assert f"`{target}`" in next(l for l in md(repo[1]).splitlines() if l.startswith("| Merge target branch"))
+        assert repo_row in next(l for l in md(repo[1]).splitlines() if l.startswith("| Repo"))
+        assert f"--base {target} " in out
+
+
 def test_write_fresh_needs_every_answer(repo, capsys):
     code, _, err = write(capsys, repo, {k: v for k, v in GITHUB.items() if k != "test"})
     assert code == 2 and "test" in err and not (repo[1] / "docs").exists()

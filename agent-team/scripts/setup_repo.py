@@ -31,6 +31,9 @@ mapped_login is taken unasked; none: the user runs `gh auth login`); subscriptio
 the team name; Jira: one follow-up, the project key, and write adds the Jira rows as `TODO(<login>)`; github: the scope is `owner/repo`);
 prefix, prefix_guess; test command, test_guess (none: the user types one); repo rules, `skip`.
 
+On a first setup or a repair, write takes repo, host and target from the origin facts (the same as status) for each of them the answers leave out;
+an answer wins, a null repo or host fills nothing (a first setup then fails with `a first setup needs: repo`), and a write on a set project.md fills nothing.
+
 Written on a first setup with no question: Repo and merge target from repo, host and target; Tracker scope `owner/repo` for github; Approval
 risk tolerance `strict`; Review mode `agents`; Require teammate approval, Publish release notes and Review after conflict resolution `off`;
 Approver and every `TODO(<owner>)` the login; Product name product_guess; Required CI checks `none (no CI yet)` when has_workflows is false,
@@ -272,7 +275,8 @@ def user_md_need(exists, mapped_login, error):
     return "error" if error else "no-file" if not exists else "ok" if mapped_login else "no-row"
 
 
-def facts(d):
+def _origin(d):
+    """The origin's `host`, `repo` (both None when the URL is not a recognised GitHub one) and merge `target` (its HEAD branch, `main` when unreadable). No gh call."""
     url = _git(["remote", "get-url", "origin"], d) or ""
     m = user_config.URL.fullmatch(url) or user_config.SCP.fullmatch(url)
     host, repo = (m["host"], m["repo"]) if m else (None, None)
@@ -282,6 +286,12 @@ def facts(d):
         target = _branch(t[1]) if t else "main"
     except Fail:
         target = "main"
+    return {"host": host, "repo": repo, "target": target}
+
+
+def facts(d):
+    o = _origin(d)
+    host, repo, target = o["host"], o["repo"], o["target"]
     out = {"host": host, "repo": repo, "repo_key": user_config.repo_key(d), "target": target}
     out["gh_logins"] = _gh_logins(host or "github.com")
     try:
@@ -625,9 +635,9 @@ def _check_worktree(root, wt, a):
     target = a.get("target")
     if not target:
         try:
-            target = project_config.value("Merge target branch", project_config._parse(_read(md))) or "main"
+            target = project_config.value("Merge target branch", project_config._parse(_read(md))) or _origin(root)["target"]
         except OSError:
-            target = "main"
+            target = _origin(root)["target"]
         target = _branch(target)
     if branch in (target, "main", "master"):
         raise Fail(1, f"{wt} is on {branch}, which is the merge target or a default branch; use a setup branch")
@@ -657,12 +667,15 @@ def cmd_write(args):
         raise Fail(2, "--answers must be a JSON object")
     a = validate(a)
     wt = Path(args.dir).resolve()
-    _check_worktree(Path(args.root) if args.root else app_root.root(), wt, a)
+    root = Path(args.root) if args.root else app_root.root()
+    _check_worktree(root, wt, a)
     agents, md, ignore = _paths(wt)
     try:
         old = _read(md)
     except FileNotFoundError:
         old = None
+    if old is None or unset_rows(old):
+        a = {**{k: v for k, v in _origin(root).items() if v}, **a}
     if old is None:
         new = build((TEMPLATES / "project.md").read_text(), a, True)
     else:
@@ -683,10 +696,10 @@ def cmd_write(args):
             print(path)
     if args.next:
         try:
-            target = project_config.value("Merge target branch", project_config._parse(_read(md))) or "main"
+            target = project_config.value("Merge target branch", project_config._parse(_read(md))) or _origin(root)["target"]
         except OSError:
-            target = "main"
-        pinned = _git(["cat-file", "-e", f"refs/remotes/origin/{target}:docs/agents/installed-from.txt"], Path(args.root) if args.root else app_root.root()) is not None
+            target = _origin(root)["target"]
+        pinned = _git(["cat-file", "-e", f"refs/remotes/origin/{target}:docs/agents/installed-from.txt"], root) is not None
         steps = [WRITE_NEXT[0], *([PIN_NEXT] if pinned else []), *WRITE_NEXT[1:]]
         for line in steps:
             print("next: " + line.format(wt=wt, target=target, tmp=wt.parent))

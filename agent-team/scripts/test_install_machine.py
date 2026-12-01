@@ -62,8 +62,8 @@ STUBS = {  # list output, install command, update command, list output after an 
 }
 
 
-def install(cw, home, *args, claude="installed", env=None):
-    """Runs install.sh with a stub claude first on PATH, so no test reaches a real one. CODEX_HOME is dropped from the inherited environment; pass env to set it. In "missing" mode a PATH folder holding a real claude is dropped and its other programs are linked into the stub folder."""
+def install(cw, home, *args, claude="installed", python=None, env=None):
+    """Runs install.sh with a stub claude first on PATH, so no test reaches a real one. CODEX_HOME is dropped from the inherited environment; pass env to set it. In "missing" mode a PATH folder holding a real claude is dropped and its other programs are linked into the stub folder. `python` puts a stub python3 first too: a version it prints, or "" for one that fails."""
     stub = home.parent / "stub-bin"
     shutil.rmtree(stub, ignore_errors=True)
     stub.mkdir()
@@ -80,6 +80,9 @@ def install(cw, home, *args, claude="installed", env=None):
     else:
         (stub / "claude").write_text(STUB.format(list=STUBS[claude][0], install=STUBS[claude][1], update=STUBS[claude][2], after=STUBS[claude][3]))
         (stub / "claude").chmod(0o755)
+    if python is not None:
+        (stub / "python3").write_text(f"#!/bin/sh\necho {python}\n" if python else "#!/bin/sh\nexit 1\n")
+        (stub / "python3").chmod(0o755)
     r = subprocess.run(["bash", str(cw / "install.sh"), *args], env={**{k: v for k, v in os.environ.items() if k != "CODEX_HOME"}, "HOME": str(home), "PATH": os.pathsep.join([str(stub), *path]), **(env or {})}, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -264,6 +267,20 @@ def test_any_argument_but_dry_run_is_refused_and_writes_nothing(world, tmp_path,
     rc, out = install(cw, home, *[a.format(app=app) for a in args])
     assert rc == 2 and "install.sh no longer installs into an app. Run ./install.sh with no path to install on this machine." in out, out
     assert "remove_app_copies.py" in out and (tree(home), tree(app)) == before
+
+
+# name, what the stub python3 prints ("": it fails), the found part of the Refusing line
+OLD_PYTHON = [("python 2.7", "2.7", "python3 is 2.7,"), ("python 3.9", "3.9", "python3 is 3.9,"), ("no python3", "", "python3 was not found.")]
+
+
+@pytest.mark.parametrize("name, python, line", OLD_PYTHON, ids=[c[0] for c in OLD_PYTHON])
+@pytest.mark.parametrize("flags", [[], ["--dry-run"]], ids=["real", "dry-run"])
+def test_a_python_older_than_3_10_is_refused_before_any_write(world, name, python, line, flags):
+    cw, home = world
+    before = tree(home)
+    rc, out = install(cw, home, *flags, python=python)
+    assert rc == 1 and f"Refusing: {line}" in out and "Traceback" not in out
+    assert tree(home) == before
 
 
 # name, what is at ~/.collective-wisdom before the run (a link to a folder, or a real folder)
