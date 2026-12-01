@@ -1,7 +1,8 @@
 # WISE-511: Fill first setup from status facts and fix two startup doc gaps
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#511](https://github.com/collective-wisdom-org/collective-wisdom/issues/511)
+**Shipped:** in PR #515, with differences: [as-built](../as-built/2026-11-30-wise-511-setup-status-facts.md)
 
 ## Goal
 
