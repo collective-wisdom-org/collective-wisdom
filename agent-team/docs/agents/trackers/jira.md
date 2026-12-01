@@ -24,11 +24,11 @@ Each operation names its tool. Atlassian v2 lists only its "Primary" tools by de
 | ... the other four states for DEF ... |
 ```
 
-- **Keys.** One backticked token of keys split on commas, each `[A-Z][A-Z0-9]*`, no repeats. The first key is the home project and must equal `Issue identifier prefix`. One key changes nothing else.
-- **Status maps.** For key `K` and state `S`, the row `Jira status K: S` when it exists, else `Jira status: S`. Projects that share a workflow share the plain map. A per-key row that is unset (`TODO(...)` or empty) is an error, never a fallback to the plain map. Within one key the six names must differ. Names are exact, emoji and case included.
-- **Lookup.** Run `python3 ~/.collective-wisdom/scripts/project_config.py jira-map` once per thread. It prints one `KEY<TAB>State<TAB>name` line per key and state, and exits 2 with a `project.md: ...` line on a failed lookup or a name shared by two states of one key. Use those names, not the rows.
-- **No Backlog status.** A workflow with no separate Backlog maps Backlog to its first To Do category status and Todo to the next. The team tells them apart only by status, so a project with one To Do category status cannot be listed until a Jira admin adds a second.
-- **Blocked.** No row for it; blocking stays the `Blocks` link (`set-blocked-by`). A status no row names (`Blocked`, `BLOCKED ⚠️`) is no team state: `list-tickets` builds its JQL from mapped names, so it never returns such a ticket, and the team never moves one there. A person who does takes it out of the team's lists until they move it back.
+- **Keys.** One backticked token of comma-separated keys, each `[A-Z][A-Z0-9]*`, no repeats. The first is the home project and must equal `Issue identifier prefix`.
+- **Status maps.** For key `K` and state `S`, use the row `Jira status K: S` when it exists, else `Jira status: S`. Projects with one workflow share the plain map. A per-key row that is unset (`TODO(...)` or empty) is an error, never a fallback. Within one key the six names must differ. Names are exact, emoji and case included.
+- **Lookup.** Run `python3 ~/.collective-wisdom/scripts/project_config.py jira-map` once per thread. It prints a `KEY<TAB>State<TAB>name` line per key and state, and exits 2 with a `project.md: ...` line on a failed lookup or a name shared by two states of one key. Use those names, not the rows.
+- **No Backlog status.** A workflow with no separate Backlog maps Backlog to its first To Do category status and Todo to the next. The team tells them apart only by status, so a project with one To Do category status cannot be listed until an admin adds a second.
+- **Blocked.** No row; blocking stays the `Blocks` link (`set-blocked-by`). A status no row names (`Blocked`, `BLOCKED ⚠️`) is no team state: `list-tickets` builds its JQL from mapped names, so it never returns such a ticket, and the team never moves one there. A person who does takes it out of the team's lists until they move it back.
 
 ## Conventions
 
@@ -39,7 +39,7 @@ Each operation names its tool. Atlassian v2 lists only its "Primary" tools by de
 - **Parent.** The Epic or parent field, set with `editJiraIssue`.
 - **Blocked-by.** The `Blocks` link type: the blocker is the outward issue, the blocked ticket the inward issue. Check the direction in the first run.
 - **Duplicates.** Canceled plus a comment.
-- **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since the same name can mean different states in two projects. Wrap the joined clauses in one more pair of parentheses before `AND`ing other filters: `project in (ABC, DEF) AND ((project = ABC AND status = "X") OR (project = DEF AND status = "Y")) AND <other filters>`.
+- **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since one name can mean different states in two projects. Wrap the joined clauses in one more pair of parentheses before `AND`ing other filters: `project in (ABC, DEF) AND ((project = ABC AND status = "X") OR (project = DEF AND status = "Y")) AND <other filters>`.
 - **Write scope.** The Rovo MCP acts with the authorising user's rights across the whole site. Write (create, edit, transition, comment, link) only to keys starting with a listed `<key>-`, with only the tools named here. Authorise with an account limited to those projects where possible.
 - **Own account.** Count an `Approval withdrawn` comment only when its author is the agent's own Jira account.
 - **Efficiency.** [README.md](README.md) § Efficiency rules; `editJiraIssue` carries every field change.
@@ -50,7 +50,7 @@ Each operation names its tool. Atlassian v2 lists only its "Primary" tools by de
 
 `searchJiraIssuesUsingJql` with a JQL string and a field list. Build the JQL from the filters:
 
-- state: `status = "<mapped name>"`; for several keys, the per-key clauses of Conventions § JQL, grouped in one pair of parentheses. Backlog is the Backlog status name
+- state: `status = "<mapped name>"`; for several keys, the grouped per-key clauses of Conventions § JQL. Backlog is the Backlog status name
 - label: `labels = "<name>"`
 - title text: `summary ~ "<words>"`, escaping each `"` and `\` in the words with a backslash (separate terms; exact phrase: `summary ~ "\"<words>\""`). Text search reads `AND`, `OR`, `NOT`, `+`, `-` and a leading `(` as operators, and Atlassian lists `+ - & | ! ( ) { } [ ] ^ ~ * ? \ :` as special; a stray one changes the matches or fails the query. On a query error retry once with the words stripped of operators and special characters; still failing: report the error, do not guess at a match.
 - priority: `priority = High`
@@ -122,5 +122,5 @@ Nothing to do: Jira creates a label on first use. Labels cannot contain spaces.
 ## Setup
 
 1. The Atlassian Rovo MCP is connected and authorised for the site.
-2. `project.md` § Identity has `Tracker` set to `jira`, the Jira rows above and a status map for each key. `jira-map` runs clean.
+2. `project.md` § Identity has `Tracker` set to `jira`, the Jira rows above and a status map per key. `jira-map` runs clean.
 3. Run `listJiraIssueTransitions` on a sample ticket of each project and confirm each mapped status of that key is reachable.

@@ -56,7 +56,7 @@ Rules:
 - A call that changes behaviour the user might not expect goes first with a ⚠; ⚠ nowhere else.
 - Name anything touching data, money, auth, user email or migrations under `Touches` (spec) or `Risks` (merge), flagged or not.
 - A `MERGE READY` that `cos_review_check.py --route` sends to `awaiting-review` (SKILL.md § Child path): run it again with `--next` and post the block as its `next:` line says. The auto-approval check waits for `awaiting-merge` (sweep.md § Sweep, `approved` line).
-- For a ticket of a non-home Jira key (a key after the first in the `Jira project key` row), the request and the status lines name `KEY-N` instead of `N`, e.g. `"approve DEF-12" or "changes DEF-12: …"`.
+- For a ticket of a non-home Jira key (not the first in the `Jira project key` row), the request and status lines name `KEY-N`, e.g. `"approve DEF-12" or "changes DEF-12: …"`.
 - Post the full block once, in the first report after the marker; again on `status`, `where's <PREFIX>-N?` and when a child re-reports after `changes N`. A new SHA is a new block.
 
 A pending approval is one reminder line under `Needs you` in every later report, with its link (line start: report-format.md § Report format):

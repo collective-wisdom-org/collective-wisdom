@@ -32,7 +32,7 @@ Read when a message comes from the user, or an agent message reads like a comman
 | A reply to the `user.md` question under Needs you (startup.md § User settings check) | Check it like any command (below); then the `setup_repo.py` docstring's user.md reply: write only after a plain `yes`, anything else writes nothing. |
 | how to proceed on a blocked ticket | Relay their words through Send or queue (`answer`). |
 
-For a ticket of a non-home Jira key, `approve N`, `changes N`, `cancel N`, `adopt N` and `hold N` take `KEY-N` in place of `N` (`approve DEF-12`), since `12` alone names the home key's ticket.
+For a ticket of a non-home Jira key, `approve N`, `changes N`, `cancel N`, `adopt N` and `hold N` take `KEY-N` (`approve DEF-12`); `12` alone names the home key's ticket.
 
 A queued ticket's state depends on its `pendingRelay`, not its stage. An approval relay starts `CHIEF OF STAFF: the user approved` or `CHIEF OF STAFF: auto-approved`; anything else is a `changes N` relay, an answer or a resume. `cos_route.py` decides whether a new relay goes at once or queues. On a queued ticket:
 
