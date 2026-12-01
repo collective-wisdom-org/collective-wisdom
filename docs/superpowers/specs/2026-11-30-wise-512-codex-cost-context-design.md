@@ -1,7 +1,8 @@
 # WISE-512: Read ticket cost and context size from Codex sessions
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#512](https://github.com/collective-wisdom-org/collective-wisdom/issues/512)
+**Shipped:** in PR #516, with differences: [as-built](../as-built/2026-11-30-wise-512-codex-cost-context.md)
 
 ## Goal
 
