@@ -35,11 +35,11 @@ function createdOf(x: unknown): number | null {
   return Number.isNaN(t) ? null : t
 }
 
-/** The items of one saved list, or `undefined` when the value is not `{ list: [...] }`. Each item carries the list's `at` as `readAt` (ms) when it parses. An entry with no id of this prefix or a retired one, or an id already taken, is dropped. */
-function parseList(value: unknown, state: BacklogItem['state'], prefix: string, retired: Retired): BacklogItem[] | undefined {
+/** The items of one saved list, or `undefined` when the value is not `{ list: [...] }`. Each item carries the list's `at` as `readAt` (ms) when it parses. An entry with no id of this prefix, a retired one or another listed Jira key, or an id already taken, is dropped. */
+function parseList(value: unknown, state: BacklogItem['state'], prefix: string, retired: Retired, jiraKeys: string[]): BacklogItem[] | undefined {
   const readAt = isObj(value) ? createdOf(value.at) : null
   if (!isObj(value) || !Array.isArray(value.list)) return undefined
-  const idRe = new RegExp(`^${prefixesPattern(prefix, retired)}-\\d+$`)
+  const idRe = new RegExp(`^${prefixesPattern(prefix, retired, false, jiraKeys)}-\\d+$`)
   const seen = new Set<string>()
   const items: BacklogItem[] = []
   for (const e of value.list) {
@@ -62,6 +62,7 @@ export function createTrackerLists(opts: { read: () => string | undefined; now?:
   let prefix: string | null = null
   let retiredKey = ''
   let retired: Retired = []
+  let jiraKeys: string[] = []
   let keep = true
   let readAt = -Infinity
   let todo: BacklogItem[] = []
@@ -69,7 +70,7 @@ export function createTrackerLists(opts: { read: () => string | undefined; now?:
   let stamp: string | null = null
   let error: string | null = null
 
-  function load(p: string, r: Retired) {
+  function load(p: string, r: Retired, k: string[]) {
     let file: unknown
     let bad: string | null = null
     try {
@@ -86,7 +87,7 @@ export function createTrackerLists(opts: { read: () => string | undefined; now?:
     if (typeof file.changed === 'string') stamp = file.changed
     if (!keep) return
     for (const key of ['todo', 'backlog'] as const) {
-      const items = parseList(file[key], key === 'todo' ? 'Todo' : 'Backlog', p, r)
+      const items = parseList(file[key], key === 'todo' ? 'Todo' : 'Backlog', p, r, k)
       if (items) key === 'todo' ? (todo = items) : (backlog = items)
       else if (file[key] !== undefined) bad = `${key} is not a list`
     }
@@ -95,12 +96,13 @@ export function createTrackerLists(opts: { read: () => string | undefined; now?:
 
   return {
     /** `lists` false (GitHub) reads the file for the change stamp only and keeps no lists. */
-    want(p: string | null, lists = true, r: Retired = []) {
-      const key = JSON.stringify(r)
+    want(p: string | null, lists = true, r: Retired = [], k: string[] = []) {
+      const key = JSON.stringify([r, k])
       if (p !== prefix || lists !== keep || key !== retiredKey) {
         prefix = p
         retiredKey = key
         retired = r
+        jiraKeys = k
         keep = lists
         todo = backlog = []
         stamp = error = null
@@ -108,7 +110,7 @@ export function createTrackerLists(opts: { read: () => string | undefined; now?:
       }
       if (!p || now() - readAt < REFRESH_MS) return
       readAt = now()
-      load(p, retired)
+      load(p, retired, jiraKeys)
     },
     get: (): BacklogItem[] => {
       if (!prefix || !keep) return []

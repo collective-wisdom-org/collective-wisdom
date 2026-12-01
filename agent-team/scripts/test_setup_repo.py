@@ -175,7 +175,8 @@ def test_guess_prefix(name, want):
     ({**GITHUB, "ci": "none", "rules": ["Never delete data/"]}, ["none (no CI yet)", "- Repo rules: Never delete data/."], ["TODO(dq) |\n| Agent"]),
     ({**GITHUB, "approver": "dq."}, ["| Approver | dq. Approves specs and merges only |"], ["dq.."]),
     (LINEAR, ["| Linear team name (Linear only) | `Acme` |", "none (the team is the scope)", "| Tracker scope (`<TEAM>`) | `Acme` |"], []),
-    ({**GITHUB, "tracker": "jira", "tracker_scope": "KEY"}, ["| Tracker scope (`<TEAM>`) | `KEY` |"], ["Linear team name"]),
+    ({**GITHUB, "tracker": "jira", "tracker_scope": "KEY", "prefix": "KEY"}, ["| Tracker scope (`<TEAM>`) | `KEY` |", "| Jira project key (one or more, comma separated; the first is the Issue identifier prefix) | `KEY` |"], ["Linear team name", "Jira status KEY"]),
+    ({**GITHUB, "tracker": "jira", "tracker_scope": "KEY,DEF", "prefix": "KEY"}, ["| Tracker scope (`<TEAM>`) | `KEY, DEF` |", "| Jira project key (one or more, comma separated; the first is the Issue identifier prefix) | `KEY, DEF` |", "| Jira status DEF: Backlog | TODO(dq) |", "| Jira status DEF: Canceled | TODO(dq) |", "| Jira status: Canceled | TODO(dq) |"], ["Jira status KEY"]),
 ])
 def test_write_fresh(repo, capsys, answers, has, lacks):
     code, out, _ = write(capsys, repo, answers)
@@ -331,7 +332,10 @@ def rerun(capsys, repo, start, answers):
     (GITHUB, {"tracker": "linear", "tracker_scope": "Acme"}, 0, ["| Tracker scope (`<TEAM>`) | `Acme` |", "| Linear team name (Linear only) | `Acme` |", "| Linear project (Linear only) | none (the team is the scope) |", "| Tracker (`linear`, `github` or `jira`) | `linear` |"], []),
     (GITHUB, {"tracker": "linear"}, 2, [], []),
     (LINEAR, {"tracker": "github"}, 0, ["| Tracker scope (`<TEAM>`) | `Foo/my-app` |"], ["Linear team name", "Linear project", "Acme"]),
-    (GITHUB, {"tracker": "jira", "tracker_scope": "KEY", "login": "dq"}, 0, ["| Tracker scope (`<TEAM>`) | `KEY` |", "| Jira site | TODO(dq) |", "| Jira status: Canceled | TODO(dq) |"], []),
+    (GITHUB, {"tracker": "jira", "tracker_scope": "KEY", "prefix": "KEY", "login": "dq"}, 0, ["| Tracker scope (`<TEAM>`) | `KEY` |", "| Jira site | TODO(dq) |", "| Jira status: Canceled | TODO(dq) |"], []),
+    (GITHUB, {"tracker": "jira", "tracker_scope": "KEY, DEF", "login": "dq"}, 2, [], []),  # the prefix MA is not the first key
+    (GITHUB, {"tracker": "jira", "tracker_scope": "KEY, KEY", "prefix": "KEY", "login": "dq"}, 2, [], []),
+    ({**GITHUB, "tracker": "jira", "tracker_scope": "KEY, DEF", "prefix": "KEY"}, {"prefix": "NEW"}, 2, [], []),  # prefix alone must match the first key
 ])
 def test_write_rerun_tracker_change(repo, capsys, start, answers, code, has, lacks):
     got, err, text, status = rerun(capsys, repo, start, answers)
@@ -513,3 +517,15 @@ def test_user_rejects_bad_input(capsys, args):
 def test_user_needs_a_repo_key(capsys, monkeypatch):
     monkeypatch.setattr(uc, "repo_key", lambda root: None)
     assert run(capsys, "user", "--login", "dq")[0] == 2
+
+
+def test_write_rerun_jira_keys_change(repo, capsys):
+    two = {**GITHUB, "tracker": "jira", "tracker_scope": "KEY, DEF", "prefix": "KEY"}
+    write(capsys, repo, two)
+    text = md(repo[1])
+    assert "| Jira status DEF: Todo | TODO(dq) |" in text
+    code, _, _ = write(capsys, repo, {"tracker_scope": "KEY, OTH", "login": "dq"})
+    text = md(repo[1])
+    assert code == 0 and "| Jira status OTH: Todo | TODO(dq) |" in text and "Jira status DEF" not in text and "`KEY, OTH`" in text
+    write(capsys, repo, {"tracker": "github", "login": "dq"})
+    assert "| Jira " not in md(repo[1])

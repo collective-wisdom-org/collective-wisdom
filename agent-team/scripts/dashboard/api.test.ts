@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createTrackerLists } from './lists.ts'
 import { parseMerged } from './merged.ts'
-import { idForNumber, retiredFromProject } from './titles.ts'
+import { idForNumber, jiraKeysFromProject, retiredFromProject } from './titles.ts'
 import { buildApi, cleanTeamSnapshot, ledgerSessions, teamSessions, parseWorktrees, repoUrlFromProject, trackerLinksFromProject } from './api.ts'
 import { applyEvent, cursorSnapshot, emptyState } from '../../../mods/agent-gantt/hooks/cursor.ts'
 
@@ -203,6 +203,32 @@ test('trackerLinksFromProject: ticket and backlog links per tracker; a missing, 
     const links = trackerLinksFromProject(md)
     assert.deepEqual([links?.issue(`${key}-7`), links?.issue('ZZ-7'), links?.backlog ?? null], [issue, other, backlog], name)
   }
+})
+
+test('several Jira keys: every key links, the backlog query spans them, and a branch with another key lands on its own id; a bad cell gives none', () => {
+  const md = (key: string) => `| Tracker | \`jira\` |\n| Jira site | \`https://acme.atlassian.net\` |\n| Jira project key (one or more, comma separated) | ${key} |\n`
+  const cells: [string, string, string[]][] = [
+    ['one', '`ABC`', ['ABC']],
+    ['two, spaced', '`ABC, DEF`', ['ABC', 'DEF']],
+    ['a repeat', '`ABC, ABC`', []],
+    ['lower case', '`ABC, def`', []],
+    ['an empty key', '`ABC,`', []],
+    ['not ticked', 'ABC, DEF', []],
+  ]
+  for (const [name, cell, want] of cells) assert.deepEqual(jiraKeysFromProject(md(cell)), want, name)
+  assert.deepEqual(jiraKeysFromProject(md('`ABC`').replace('`jira`', '`linear`')), [])
+
+  const refs = (keys: string[]) => build({ state: { tickets: { 'ABC-12': { title: 't', stage: 'build', status: 'going. Risk: low' }, 'DEF-12': { title: 't', stage: 'build', status: 'going. Risk: low' } } }, prefix: 'ABC', jiraKeys: keys, backlog: [{ id: 'DEF-3', title: 't', state: 'Todo', priority: null, createdAt: null }] }).status.flatMap((g) => g.rows).map((r: any) => [r.id, r.ref])
+  assert.deepEqual(refs(['ABC', 'DEF']), [['ABC-12', undefined], ['DEF-12', 'DEF-12'], ['DEF-3', 'DEF-3']])
+  assert.deepEqual(refs(['ABC']), [['ABC-12', undefined], ['DEF-12', undefined], ['DEF-3', undefined]])
+
+  const links = trackerLinksFromProject(md('`ABC, DEF`'))!
+  assert.deepEqual([links.issue('ABC-7'), links.issue('DEF-7'), links.issue('XYZ-7')], ['https://acme.atlassian.net/browse/ABC-7', 'https://acme.atlassian.net/browse/DEF-7', undefined])
+  assert.equal(links.backlog, `https://acme.atlassian.net/issues/?jql=${encodeURIComponent('project in (ABC, DEF) AND statusCategory = "To Do" ORDER BY created DESC')}`)
+
+  const retired = [{ prefix: 'YY', below: 10 }]
+  const ledger = (branch: string, keys: string[]) => ledgerSessions({ snapshots: [{ sessionId: 's', cwd: '/r/.worktrees/w', updatedAt: NOW, total: 1, rows: [] }], worktrees: [{ path: '/r/.worktrees/w', branch }], state: null, prefix: 'ABC', retired, jiraKeys: keys, now: NOW }).map((m) => m.ticket)
+  assert.deepEqual([ledger('feat/def-12-x', ['ABC', 'DEF']), ledger('feat/abc-12-x', ['ABC', 'DEF']), ledger('feat/yy-5-x', ['ABC', 'DEF']), ledger('feat/def-12-x', ['ABC'])], [['DEF-12'], ['ABC-12'], ['YY-5'], []])
 })
 
 test('buildApi with Jira links: a status row, a Backlog row and the Backlog group link to Jira', () => {

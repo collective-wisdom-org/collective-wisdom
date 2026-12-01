@@ -227,3 +227,15 @@ def test_stale_skips_a_ticket_when_the_pr_read_fails(tmp_path, monkeypatch, caps
 def test_unreadable_state(tmp_path, monkeypatch, capsys):
     for bad in ({"tickets": []}, {"tickets": {}, "merged": []}):
         assert run(tmp_path, monkeypatch, capsys, "fill", [], bad) == (2, ["pm_hygiene: unreadable state file"])
+
+
+@pytest.mark.parametrize("pr, want", [
+    ({"headRefName": "feat/def-12-x"}, "DEF-12"),
+    ({"headRefName": "x", "title": "feat: y (DEF-12)"}, "DEF-12"),
+    ({"headRefName": "feat/abc-12-x"}, "ABC-12"),
+])
+def test_ticket_of_keeps_another_jira_key(tmp_path, monkeypatch, pr, want):
+    md = tmp_path / "project.md"
+    md.write_text(FIXTURE + "| Tracker | `jira` |\n| Jira project key | `ABC, DEF` |\n")
+    monkeypatch.setenv("PROJECT_MD", str(md))
+    assert pm_hygiene.ticket_of(pr) == want

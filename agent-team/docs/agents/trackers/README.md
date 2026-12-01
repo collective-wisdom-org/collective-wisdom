@@ -12,7 +12,7 @@ Read the `Tracker` row in `docs/agents/project.md` § Identity. Its first backti
 | `github` | [github.md](github.md) |
 | `jira` | [jira.md](jira.md) (untested) |
 
-Load the adapter once per thread and reuse it: "set-state In Review" means its `set-state` section. `<TEAM>` in the skills is the scope: the Linear team, GitHub repo or Jira project named in `project.md`.
+Load the adapter once per thread and reuse it: "set-state In Review" means its `set-state` section. `<TEAM>` in the skills is the scope: the Linear team, GitHub repo or Jira projects named in `project.md`.
 
 ## Operations
 

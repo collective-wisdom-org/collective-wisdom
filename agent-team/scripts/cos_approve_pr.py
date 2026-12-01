@@ -6,7 +6,7 @@ Usage:
     ~/.collective-wisdom/scripts/cos_approve_pr.py <PREFIX>-N --auto
 
 The caller picks only the ticket ID (and the optional `--auto` flag): it cannot pick the message store or the state
-file. The PR, its head, the thread, the cut-off time and the words (`approve <N>`) come from the state file and T3's message store. Run it from the root checkout, signed in to gh as the
+file. The PR, its head, the thread, the cut-off time and the words (`approve <N>`, or `approve <KEY>-<N>` for a ticket of a non-home Jira key) come from the state file and T3's message store. Run it from the root checkout, signed in to gh as the
 mapped GitHub login. It writes nothing: exit 0 is the proof the Chief of Staff needs before it relays the merge approval.
 
 Gates, in order; the first failure stops: root checkout, state, the user's message (~/.collective-wisdom/scripts/cos_user_check.py latest),
@@ -100,7 +100,7 @@ def read_state(tid, auto=False):
 
 
 def user_said(db, thread, n, seen):
-    """Return the snippet of the user's own `approve N` message newer than seen, else raise."""
+    """Return the snippet of the user's own `approve N` (or `approve KEY-N`) message newer than seen, else raise."""
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
@@ -155,7 +155,8 @@ def auto_gate(status, files, f=None, login="", tid=None):
 
 
 def approve(tid, run, auto=False):
-    n = str(int(tid.rsplit("-", 1)[1]))
+    pre, num = tid.rsplit("-", 1)
+    n = tid if pre in project_config.jira_keys()[1:] else str(int(num))  # a non-home Jira key needs the full id, as ABC-12 and DEF-12 can both exist
     check_root(run)
     pr, sha, seen, thread, status = read_state(tid, auto)
     snippet = "" if auto else user_said(cos_user_check.DEFAULT_DB, thread, n, seen)

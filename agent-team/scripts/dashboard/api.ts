@@ -4,7 +4,7 @@ import type { Spend } from './spend.ts'
 import { specUrlOf } from './details.ts'
 import type { Detail, Found } from './details.ts'
 import type { BacklogItem, Priority, Relations } from './backlog.ts'
-import { headsPattern, idForNumber, prefixesPattern } from './titles.ts'
+import { firstTicked, headsPattern, idForNumber, jiraKeysFromProject, prefixesPattern, rowValue } from './titles.ts'
 import type { Retired } from './titles.ts'
 import { isWorktree } from '../../../mods/agent-gantt/hooks/rows.ts'
 
@@ -14,7 +14,7 @@ export type Session = { sessionId: string; cwd: string; updatedAt: number; stale
 export type TeamRole = 'ranking' | 'hygiene'
 type TeamState = 'running' | 'idle' | 'paused'
 type PmRow = { sessionId: string; role: TeamRole; state: 'running' | 'finished'; threadLink?: string; gantt: Session[] }
-type StatusRow = { id: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
+type StatusRow = { id: string; ref?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
 export type Worktree = { path: string; branch: string }
 export type Api = {
   generatedAt: number
@@ -51,18 +51,6 @@ const str = (x: unknown): string => (typeof x === 'string' ? x : '')
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
 const numOrNull = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
 
-/** The value cell of the first row named `name` or `name (...)`, else undefined. */
-function rowValue(markdown: string, name: string): string | undefined {
-  for (const line of markdown.split(/\r?\n/)) {
-    if (!line.trimStart().startsWith('|')) continue
-    const [, key, value] = line.split('|').map((c) => c.trim())
-    if (key === name || key?.startsWith(`${name} (`)) return value
-  }
-  return undefined
-}
-
-const firstTicked = (cell: string | undefined): string | undefined => cell?.match(/`([^`]+)`/)?.[1]
-
 function trackerIsGithub(markdown: string): boolean {
   return firstTicked(rowValue(markdown, 'Tracker'))?.toLowerCase() === 'github'
 }
@@ -81,8 +69,8 @@ const githubLinks = (url: string): TrackerLinks => ({
   backlog: `${url}/issues`,
 })
 
-const ticketLinks = (key: string, link: (id: string) => string, backlog: string | null): TrackerLinks => {
-  const own = new RegExp(`^${key}-\\d+$`)
+const ticketLinks = (keys: string[], link: (id: string) => string, backlog: string | null): TrackerLinks => {
+  const own = new RegExp(`^(?:${keys.join('|')})-\\d+$`)
   return { issue: (id) => (own.test(id) ? link(id) : undefined), backlog }
 }
 
@@ -95,9 +83,9 @@ export function trackerLinksFromProject(markdown: string): TrackerLinks | null {
   }
   if (tracker === 'jira') {
     const cell = rowValue(markdown, 'Jira site')
-    const key = firstTicked(rowValue(markdown, 'Jira project key'))
+    const keys = jiraKeysFromProject(markdown)
     const raw = firstTicked(cell) ?? cell?.match(/<([^>\s]+)>/)?.[1]
-    if (!raw || !key || !/^[A-Z][A-Z0-9_]+$/.test(key) || /TODO|</.test(raw)) return null
+    if (!raw || !keys.length || /TODO|</.test(raw)) return null
     let url: URL
     try {
       url = new URL(raw)
@@ -106,8 +94,8 @@ export function trackerLinksFromProject(markdown: string): TrackerLinks | null {
     }
     if (url.protocol !== 'https:' || url.hostname === 'example.atlassian.net') return null
     const site = (url.origin + url.pathname).replace(/\/+$/, '')
-    const jql = `project = ${key} AND statusCategory = "To Do" ORDER BY created DESC`
-    return ticketLinks(key, (id) => `${site}/browse/${id}`, `${site}/issues/?jql=${encodeURIComponent(jql)}`)
+    const jql = `project ${keys.length > 1 ? `in (${keys.join(', ')})` : `= ${keys[0]}`} AND statusCategory = "To Do" ORDER BY created DESC`
+    return ticketLinks(keys, (id) => `${site}/browse/${id}`, `${site}/issues/?jql=${encodeURIComponent(jql)}`)
   }
   // `linear`, or a missing or TODO tracker row, which means linear.
   const cell = rowValue(markdown, 'Linear team name')
@@ -115,7 +103,7 @@ export function trackerLinksFromProject(markdown: string): TrackerLinks | null {
   const key = link?.[2].match(/(?:^|\/)team\/([A-Z][A-Z0-9]*)(?:\/|$)/)?.[1] ?? firstTicked(rowValue(markdown, 'Issue identifier prefix'))
   if (!link || !key || !/^[A-Z][A-Z0-9]*$/.test(key) || /TODO/.test(key)) return null
   const base = `https://linear.app/${link[1]}`
-  return ticketLinks(key, (id) => `${base}/issue/${id}`, `${base}/team/${key}/backlog`)
+  return ticketLinks([key], (id) => `${base}/issue/${id}`, `${base}/team/${key}/backlog`)
 }
 
 /** Parses `git worktree list --porcelain`; detached worktrees have no branch line and are skipped. */
@@ -191,11 +179,11 @@ function cleanWith(s: unknown, now: number, keep: (cwd: string) => boolean): { s
 export const cleanSnapshot = (s: unknown, now: number): Session | null => cleanWith(s, now, isWorktree)?.session ?? null
 
 /** Like cleanSnapshot, but for a session outside any worktree (the root checkout), with its thread id, heading, the ticket a helper filed (kept only as `<prefix>-N`) and its request line. */
-export function cleanTeamSnapshot(s: unknown, now: number, prefix: string | null = null, retired: Retired = []): { session: Session; open: boolean; cursor: boolean } | null {
+export function cleanTeamSnapshot(s: unknown, now: number, prefix: string | null = null, retired: Retired = [], jiraKeys: string[] = []): { session: Session; open: boolean; cursor: boolean } | null {
   const got = cleanWith(s, now, (cwd) => !isWorktree(cwd))
   if (!got || !isObj(s)) return null
   const heading = typeof s.heading === 'string' && s.heading.length <= HEADING_MAX ? s.heading : null
-  const ticket = prefix && typeof s.ticket === 'string' && new RegExp(`^${prefixesPattern(prefix, retired)}-\\d+$`).test(s.ticket) ? s.ticket : null
+  const ticket = prefix && typeof s.ticket === 'string' && new RegExp(`^${prefixesPattern(prefix, retired, false, jiraKeys)}-\\d+$`).test(s.ticket) ? s.ticket : null
   const request = typeof s.request === 'string' && s.request.length <= REQUEST_MAX ? s.request : null
   return { open: got.open, cursor: got.cursor, session: { ...got.session, threadId: cleanThreadId(s.threadId), heading, ticket, request } }
 }
@@ -209,10 +197,10 @@ export function teamRole(session: Session, state: unknown): 'chief' | 'helper' |
 
 type TeamItem = { role: 'chief' | 'helper' | TeamRole; session: Session; open: boolean; cursor?: boolean }
 
-function teamItems(snapshots: unknown[], state: unknown, now: number, prefix: string | null = null, retired: Retired = []): TeamItem[] {
+function teamItems(snapshots: unknown[], state: unknown, now: number, prefix: string | null = null, retired: Retired = [], jiraKeys: string[] = []): TeamItem[] {
   const out: TeamItem[] = []
   for (const raw of snapshots) {
-    const got = cleanTeamSnapshot(raw, now, prefix, retired)
+    const got = cleanTeamSnapshot(raw, now, prefix, retired, jiraKeys)
     const role = got && teamRole(got.session, state)
     if (got && role) out.push({ role, ...got })
   }
@@ -225,7 +213,7 @@ export function teamSessions(input: { snapshots: unknown[]; state: unknown; now:
 }
 
 /** The ticket a snapshot belongs to: its worktree's branch, matched by state `branch`, else by `<head><prefix>-N-` for a head in `heads`. With `onBoard` only those tickets count; with null any ticket id from the branch does. */
-function ticketOf(cwd: string, worktrees: Worktree[], tickets: Record<string, unknown>, onBoard: Set<string> | null, prefix: string | null, heads: string[] = ['feat/'], retired: Retired = []): string | null {
+function ticketOf(cwd: string, worktrees: Worktree[], tickets: Record<string, unknown>, onBoard: Set<string> | null, prefix: string | null, heads: string[] = ['feat/'], retired: Retired = [], jiraKeys: string[] = []): string | null {
   let best: Worktree | null = null
   for (const w of worktrees) {
     if ((cwd === w.path || cwd.startsWith(w.path.replace(/\/+$/, '') + '/')) && (!best || w.path.length > best.path.length)) best = w
@@ -235,22 +223,23 @@ function ticketOf(cwd: string, worktrees: Worktree[], tickets: Record<string, un
     const t = tickets[id]
     if (isObj(t) && t.branch === best.branch) return id
   }
-  const n = prefix ? best.branch.match(new RegExp(`^${headsPattern(heads)}${prefixesPattern(prefix, retired, true)}-(\\d+)(?:-|$)`))?.[1] : undefined
-  const id = prefix && n ? idForNumber(Number(n), prefix, retired) : null
+  const m = prefix ? best.branch.match(new RegExp(`^${headsPattern(heads)}(${prefixesPattern(prefix, retired, true, jiraKeys)})-(\\d+)(?:-|$)`)) : null
+  const key = m?.[1].toUpperCase()
+  const id = prefix && m ? (key !== prefix && jiraKeys.includes(key!) ? `${key}-${m[2]}` : idForNumber(Number(m[2]), prefix, retired)) : null
   return id && (!onBoard || onBoard.has(id)) ? id : null
 }
 
 /** The sessions that belong to a ticket for the spend ledger: worktree sessions by branch, and root checkout ticket helper sessions by the ticket they filed. Unlike the charts, the ticket need not be on the board. */
-export function ledgerSessions(input: { snapshots: unknown[]; worktrees: Worktree[]; state: unknown; prefix: string | null; retired?: Retired; heads?: string[]; now: number }): { ticket: string; session: Session }[] {
-  const { snapshots, worktrees, state, prefix, retired = [], heads, now } = input
+export function ledgerSessions(input: { snapshots: unknown[]; worktrees: Worktree[]; state: unknown; prefix: string | null; retired?: Retired; jiraKeys?: string[]; heads?: string[]; now: number }): { ticket: string; session: Session }[] {
+  const { snapshots, worktrees, state, prefix, retired = [], jiraKeys = [], heads, now } = input
   const tickets = isObj(state) && isObj(state.tickets) ? state.tickets : {}
   const out: { ticket: string; session: Session }[] = []
   for (const raw of snapshots) {
     const session = cleanSnapshot(raw, now)
-    const ticket = session && ticketOf(session.cwd, worktrees, tickets, null, prefix, heads, retired)
+    const ticket = session && ticketOf(session.cwd, worktrees, tickets, null, prefix, heads, retired, jiraKeys)
     if (session && ticket) out.push({ ticket, session })
     else if (!session) {
-      const helper = cleanTeamSnapshot(raw, now, prefix, retired)?.session
+      const helper = cleanTeamSnapshot(raw, now, prefix, retired, jiraKeys)?.session
       if (helper?.heading === HELPER && helper.ticket) out.push({ ticket: helper.ticket, session: helper })
     }
   }
@@ -266,8 +255,8 @@ function newestFirst(rows: StatusRow[], updated: Record<string, number>): Status
   return rows.map((r) => (QUEUED.includes(r.stage) ? r : sorted.shift()!))
 }
 
-export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Repo | null; links?: TrackerLinks | null; titles: Record<string, string>; environmentId: string | null; now: number; worktrees?: Worktree[]; prefix?: string | null; retired?: Retired; heads?: string[]; merged?: MergedEntry[]; openPrs?: Record<string, number>; openOwners?: Record<string, string>; issueOwners?: Record<string, string>; viewer?: string | null; updated?: Record<string, number>; spend?: Record<string, Spend>; subscription?: number | null; history?: Record<string, Session[]>; details?: Record<string, Found>; ci?: Record<string, [number, number | null][]>; teamHistory?: { role: TeamRole; session: Session }[]; backlog?: BacklogItem[]; relations?: Relations }): Api {
-  const { state, snapshots, repo, titles, environmentId, now, worktrees = [], prefix = null, retired = [], heads, merged = [], openPrs = {}, openOwners = {}, issueOwners = {}, viewer = null, updated = {}, spend = {}, subscription = null, history = {}, details = {}, ci = {}, teamHistory = [], backlog = [], relations = {} } = input
+export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Repo | null; links?: TrackerLinks | null; titles: Record<string, string>; environmentId: string | null; now: number; worktrees?: Worktree[]; prefix?: string | null; retired?: Retired; jiraKeys?: string[]; heads?: string[]; merged?: MergedEntry[]; openPrs?: Record<string, number>; openOwners?: Record<string, string>; issueOwners?: Record<string, string>; viewer?: string | null; updated?: Record<string, number>; spend?: Record<string, Spend>; subscription?: number | null; history?: Record<string, Session[]>; details?: Record<string, Found>; ci?: Record<string, [number, number | null][]>; teamHistory?: { role: TeamRole; session: Session }[]; backlog?: BacklogItem[]; relations?: Relations }): Api {
+  const { state, snapshots, repo, titles, environmentId, now, worktrees = [], prefix = null, retired = [], jiraKeys = [], heads, merged = [], openPrs = {}, openOwners = {}, issueOwners = {}, viewer = null, updated = {}, spend = {}, subscription = null, history = {}, details = {}, ci = {}, teamHistory = [], backlog = [], relations = {} } = input
   const tickets = isObj(state) && isObj(state.tickets) ? state.tickets : {}
   // Without `links`, the GitHub links come from `repo`.
   const links = input.links !== undefined ? input.links : repo?.isGithubIssues ? githubLinks(repo.url) : null
@@ -275,6 +264,11 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
   const mergedPrs = new Set(merged.filter((e) => e.number !== undefined).map((e) => `${e.id}#${e.number}`))
   const open = groupTickets(state).map((g) => ({ ...g, rows: g.rows.filter((r) => !mergedPrs.has(`${r.id}#${numOrNull(isObj(tickets[r.id]) ? tickets[r.id].pr : null)}`)) })).filter((g) => g.rows.length)
   // The epic and blockers of a ticket on GitHub; a row with no entry gets neither field.
+  // The id a command must name: the full `KEY-N` for a ticket of a Jira key after the home key, absent for any other row.
+  const addRef = (row: StatusRow) => {
+    const key = /^([A-Z][A-Z0-9]*)-\d+$/.exec(row.id)?.[1]
+    if (key && key !== prefix && jiraKeys.includes(key)) row.ref = row.id
+  }
   const addRelations = (row: StatusRow) => {
     const rel = Object.hasOwn(relations, row.id) ? relations[row.id] : undefined
     if (!rel) return
@@ -309,6 +303,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
       }
       const waits = Object.hasOwn(ci, `${r.id}#${t.pr}`) ? ci[`${r.id}#${t.pr}`] : undefined
       if (waits?.length) out.ci = waits
+      addRef(out)
       addRelations(out)
       return out
     }), updated),
@@ -320,6 +315,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
     const issueUrl = links?.issue(b.id)
     if (issueUrl) row.issueUrl = issueUrl
     if (b.owner) row.owner = b.owner
+    addRef(row)
     addRelations(row)
     return row
   }
@@ -350,7 +346,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
   const link = (id: string | null) => (environmentId && id ? `<t3-thread://v2/${environmentId}/${id}>` : undefined)
   const isRunning = (i: TeamItem) => i.open && (i.cursor === true || now - i.session.updatedAt <= RUNNING_MS)
   const helperRunning = (i: TeamItem) => i.open && (i.cursor === true || now - i.session.updatedAt <= HELPER_RUNNING_MS)
-  const team = teamItems(snapshots, state, now, prefix, retired)
+  const team = teamItems(snapshots, state, now, prefix, retired, jiraKeys)
   // A running helper that has filed no ticket yet is a placeholder row; a finished one shows nowhere.
   const writing = team
     .filter((i) => i.role === 'helper' && !i.session.ticket && i.session.sessionId && helperRunning(i))
@@ -375,7 +371,7 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
   const rowById = new Map(status.flatMap((g) => g.rows).map((r) => [r.id, r]))
   const onBoard = new Set(rowById.keys())
   for (const s of cleaned) {
-    const row = rowById.get(ticketOf(s.cwd, worktrees, tickets, onBoard, prefix, heads, retired) ?? '')
+    const row = rowById.get(ticketOf(s.cwd, worktrees, tickets, onBoard, prefix, heads, retired, jiraKeys) ?? '')
     if (row) (row.gantt ??= []).push(s)
   }
   // A helper's session joins every ticket row it filed: live copies from the snapshots, finished ones from the history, the live copy winning.

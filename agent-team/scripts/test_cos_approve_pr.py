@@ -11,6 +11,10 @@ SPEC.loader.exec_module(cap)
 
 HEAD = "a" * 40
 SEEN = "2026-11-02T01:00:00Z"
+JIRA_MD = (
+    "| Key | Value |\n|---|---|\n| Tracker | `jira` |\n| Issue identifier prefix | `ABC` |\n"
+    "| Jira project key (one or more, comma separated; the first is the Issue identifier prefix) | `ABC, DEF` |\n"
+)
 
 
 def msg(mid="m1", by="user", text="approve 87", created="2026-11-02T02:00:00Z"):
@@ -24,6 +28,9 @@ ROWS = [
     ("agent message", {"msgs": [msg(by="agent")]}, 1, "no verified"),
     ("message before lastSeenAt", {"msgs": [msg(created="2026-11-02T00:30:00Z")]}, 1, "no verified"),
     ("wrong number", {"msgs": [msg(text="approve 870")]}, 1, "no verified"),
+    ("home key: approve 12", {"tid": "ABC-12", "jira": True, "msgs": [msg(text="approve 12")]}, 0, f'verified approve 12 for #7 at {HEAD}'),
+    ("other Jira key: approve 12 is not enough", {"tid": "DEF-12", "jira": True, "msgs": [msg(text="approve 12")]}, 1, 'no verified "approve DEF-12"'),
+    ("other Jira key: approve DEF-12", {"tid": "DEF-12", "jira": True, "msgs": [msg(text="approve DEF-12")]}, 0, f'verified approve DEF-12 for #7 at {HEAD}'),
     ("not awaiting-merge", {"stage": "merge"}, 1, "not in awaiting-merge"),
     ("not the mapped login", {"login": "someone"}, 1, "not owner, the login user.md maps"),
     ("draft", {"pr": {"isDraft": True}}, 1, "draft"),
@@ -43,7 +50,11 @@ def test_cos_approve(tmp_path, monkeypatch, capsys, user_md, changes, code, line
     user_md("owner")
     real = cap.project_config.value
     values = {"Merge target branch": changes.get("target")}
-    monkeypatch.setattr(cap.project_config, "value", lambda k: values.get(k) or real(k))
+    monkeypatch.setattr(cap.project_config, "value", lambda k, rows=None: values.get(k) or real(k, rows))
+    if changes.get("jira"):
+        md = tmp_path / "project.md"
+        md.write_text(JIRA_MD)
+        monkeypatch.setenv("PROJECT_MD", str(md))
     db = tmp_path / "t3.sqlite"
     if not changes.get("nodb"):
         con = sqlite3.connect(db)
@@ -56,7 +67,7 @@ def test_cos_approve(tmp_path, monkeypatch, capsys, user_md, changes, code, line
         con.close()
     state = tmp_path / "state.json"
     ticket = {"stage": changes.get("stage", "awaiting-merge"), "pr": 7, "headSha": HEAD, "lastSeenAt": SEEN}
-    state.write_text(json.dumps({"chiefThreadId": "chief", "tickets": changes.get("tickets", {"ABC-87": ticket})}))
+    state.write_text(json.dumps({"chiefThreadId": "chief", "tickets": changes.get("tickets", {changes.get("tid", "ABC-87"): ticket})}))
     monkeypatch.setattr(cap.cos_user_check, "DEFAULT_DB", db)
     monkeypatch.setattr(cap.cos_state, "DEFAULT_FILE", state)
     pr = {"state": "OPEN", "isDraft": False, "baseRefName": "main", "isCrossRepository": False, "headRefOid": HEAD,
@@ -72,7 +83,7 @@ def test_cos_approve(tmp_path, monkeypatch, capsys, user_md, changes, code, line
             raise cap.merge_pr.CmdError("boom")
         return changes.get("login", "owner") if "user" in cmd else json.dumps(pr)
 
-    assert cap.main(["ABC-87"], run) == code
+    assert cap.main([changes.get("tid", "ABC-87")], run) == code
     assert capsys.readouterr().out.strip().splitlines()[-1].count(line) == 1
     assert not [c for c in calls if "-X" in c], "the script writes nothing to GitHub"
 

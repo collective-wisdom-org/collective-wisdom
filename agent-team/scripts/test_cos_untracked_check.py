@@ -23,9 +23,9 @@ def pr(n, branch, author="bot"):
     return {"number": n, "headRefName": branch, "author": {"login": author}}
 
 
-def run(monkeypatch, capsys, tmp_path, tracker, state, issues, prs, login="bot"):
+def run(monkeypatch, capsys, tmp_path, tracker, state, issues, prs, login="bot", extra=""):
     md = tmp_path / "project.md"
-    md.write_text(FIXTURE + f"| Tracker | `{tracker}` |\n")
+    md.write_text(FIXTURE + f"| Tracker | `{tracker}` |\n{extra}")
     monkeypatch.setenv("PROJECT_MD", str(md))
     argv = ["cos_untracked_check", "--file", str(tmp_path / "state.json"), "--open-prs", str(tmp_path / "prs.json"),
             "--issues", str(tmp_path / "issues.json")]
@@ -82,3 +82,15 @@ def test_unreadable_own_login_stops_the_check(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(cos_untracked_check.cos_brief, "own_login", boom)
     code, out = run(monkeypatch, capsys, tmp_path, "github", EMPTY, [issue(1)], [PR5], login=None)
     assert (code, out) == (2, ["cos_untracked_check: could not read own login"])
+
+
+@pytest.mark.parametrize("known, branch, want", [
+    ("ABC-12", "feat/def-12-x", ["untracked DEF-12 #5", "untracked-check: 1 not in state"]),  # the same number in another project is another ticket
+    ("DEF-12", "feat/abc-12-x", ["untracked ABC-12 #5", "untracked-check: 1 not in state"]),
+    ("DEF-12", "feat/def-12-x", ["untracked-check: 0 not in state"]),
+    ("ABC-12", "feat/abc-12-x", ["untracked-check: 0 not in state"]),
+])
+def test_jira_keys_are_separate_tickets(monkeypatch, capsys, tmp_path, known, branch, want):
+    state = {"tickets": {known: {}}, "merged": {}}
+    extra = "| Jira project key | `ABC, DEF` |\n"
+    assert run(monkeypatch, capsys, tmp_path, "jira", state, [], [pr(5, branch)], extra=extra)[1] == want
