@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-01 route Chief of Staff roles on Codex and custom provider instances (WISE-505) (#518)
+
+Merged 2026-12-01 2:30 am UTC.
+
+A Chief of Staff on Codex now starts its spec, build and helper threads and its subagents on its own provider instance, including a custom one such as a gateway's. Nothing changes for the stock Claude Code or Cursor instance; a custom Claude Code or Cursor instance now routes too. Reviewers on Codex run on the build model, not Opus.
+
 ## 2026-12-01 read ticket cost and context size from Codex sessions (WISE-512) (#516)
 
 Merged 2026-12-01 1:41 am UTC.
