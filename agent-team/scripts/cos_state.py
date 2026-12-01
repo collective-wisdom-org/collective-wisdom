@@ -157,7 +157,7 @@ What each key means and who writes it (what the ops validate and stamp is above)
                   the look plan (SKILL.md § Tick). Plain strings that go into plan lines: cos_tick.py stops the plan on an unsafe one.
     provider      a ticket's `thread.providerInstanceId` of its child from the last `child-read` or idle check that returned one; a
                   different one is saved with a `set` op, a failed read saves nothing. None: never flagged. Safe-checked like chiefProvider.
-    chiefSessionId   the Claude session id (Cursor: conversation id) of the Chief of Staff thread; the rotation check saves it on every plain
+    chiefSessionId   the Claude session id (Cursor: conversation id, Codex: session id) of the Chief of Staff thread; the rotation check saves it on every plain
                   run, so it follows a reset. The Stop hook uses it to tell this thread from other sessions.
     takeoverContext  saved by take-over step 4 (`--record-takeover`): this thread's context size when take-over ended. While it names
                   chiefThreadId and `tokens` is at or above the size cap, the size trigger stays off, so a take-over that lands above the

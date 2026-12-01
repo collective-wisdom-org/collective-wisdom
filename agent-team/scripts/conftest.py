@@ -57,3 +57,10 @@ def no_active_run(monkeypatch):
     import no_hands
 
     monkeypatch.setattr(no_hands, "active", lambda *a, **k: False)
+
+
+@pytest.fixture(autouse=True)
+def no_codex_env(monkeypatch):
+    """No test reads the real Codex home: HOME is a temp folder, and the Codex variables are unset."""
+    for name in ("CODEX_HOME", "COS_CODEX_HOME", "CODEX_THREAD_ID"):
+        monkeypatch.delenv(name, raising=False)

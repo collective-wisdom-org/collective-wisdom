@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from test_agent_usage import context_store
+from test_agent_usage import context_store, cx_home, cx_tok
 from test_cos_idle_check import make_store
 
 SPEC = importlib.util.spec_from_file_location(
@@ -526,3 +526,41 @@ def test_cursor_takeover_context_is_recorded_pending_then_filled(monkeypatch, ca
     out = capsys.readouterr().out.strip()
     assert out.endswith(want_suffix) and ("take-over context" in out) == bool(want_suffix)
     assert json.loads(path.read_text()).get("takeoverContext") == want_tk
+
+
+# Each rollout is (session id, whose cwd, age in minutes, usage in tokens or None). thread is $CODEX_THREAD_ID.
+SIZE_230 = "ok (no reset on codex; context=230k)"
+UNKNOWN = "ok (no reset on codex; size unknown)"
+
+
+@pytest.mark.parametrize("rollouts, thread, args, want_id, want_line, want_tk", [
+    ([("C1", "app", 1, 230_000), ("C2", "app", 0.5, 230_000), ("C3", "other", 0, 90_000)], None, [], "C2", SIZE_230, None),  # the newest fresh one of this checkout
+    ([("C1", "app", 1, None)], None, [], "C1", UNKNOWN, None),  # no usage yet
+    ([("C1", "other", 0.5, 230_000)], None, [], None, UNKNOWN, None),  # another checkout's session
+    ([("C1", "app", 10, 230_000)], None, [], None, UNKNOWN, None),  # a stale one
+    ([], None, [], None, UNKNOWN, None),
+    ([(7, "app", 1, 230_000)], None, [], None, UNKNOWN, None),  # a rollout whose id is not a string
+    ([("C1", "app", 1, 90_000)], "C9", [], "C9", UNKNOWN, None),  # $CODEX_THREAD_ID wins, and its rollout is not there
+    ([("C9", "app", 30, 230_000)], "C9", [], "C9", SIZE_230, None),  # ... and needs no fresh file
+    ([("C1", "app", 1, 230_000)], None, ["--record-takeover"], "C1", SIZE_230 + "; take-over context=230k", {"threadId": "T1", "tokens": 230_000}),  # saved at once, no pending step
+    ([("C1", "app", 1, None)], None, ["--record-takeover"], "C1", UNKNOWN, None),
+])
+def test_plain_on_codex_reads_the_size_and_never_rotates(monkeypatch, capsys, tmp_path, rollouts, thread, args, want_id, want_line, want_tk):
+    app, path = tmp_path / "app", tmp_path / "state.json"
+    for sid, cwd, age, tokens in rollouts:
+        home = cx_home(tmp_path, str(app if cwd == "app" else tmp_path / cwd), [cx_tok("2026-11-01T10:01:00Z", tokens)] if tokens else [], sid)
+        f = next(home.glob(f"sessions/*/*/*/*{sid}.jsonl"))
+        os.utime(f, (time.time() - age * 60,) * 2)
+    path.write_text(json.dumps({"chiefThreadId": "T1", "skillCommit": OLD, "chiefProvider": {"provider": "codex"}}))
+    monkeypatch.setattr(crc, "ROOT", app)
+    monkeypatch.setenv("COS_STATE_FILE", str(path))
+    monkeypatch.setenv("COS_CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    if thread:
+        monkeypatch.setenv("CODEX_THREAD_ID", thread)
+    monkeypatch.setattr(crc, "skill_commit", lambda: NEW)  # a new skill commit does not rotate on Codex
+    monkeypatch.setattr(crc, "branch", lambda: "main")
+    assert crc.main(args) == 0
+    assert capsys.readouterr().out.strip() == want_line
+    saved = json.loads(path.read_text())
+    assert saved.get("chiefSessionId") == want_id and saved.get("takeoverContext") == want_tk

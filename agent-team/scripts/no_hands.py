@@ -26,15 +26,15 @@ check   Prints one line. It writes only when the result is a stop: it then recor
         the cause clears. A failed write still prints the stop line. Otherwise it is read only. The cost is the sum of agent_usage.py --ticket over the run's tickets. A ticket with no
         transcripts at all (agent_usage.py: "no transcripts", exit 2) counts as $0 only when the ticket is gone from the state file
         (cancelled early) or is in spec or spec-queued (just started). In any other stage, or merged, the missing transcripts may
-        be a Codex or Antigravity child or a moved projects dir, so the cost is unknown; so is a cost that cannot be read for any other
-        reason, such as agent_usage.py's `cost unknown` for a Cursor run on a model with no price or an unreadable Cursor store, and an unknown cost makes the run stop, since an unmeasured run cannot be held to its cap.
+        be an Antigravity child, a Codex child whose rollout is outside the Codex home the script reads, or a moved projects dir, so the cost is unknown; so is a cost that cannot be read for any other
+        reason, such as agent_usage.py's `cost unknown` for a Cursor or Codex run on a model with no price (every GPT model) or an unreadable Cursor store or Codex rollout, and an unknown cost makes the run stop, since an unmeasured run cannot be held to its cap.
             no-hands: off                          no run, or the run ended
             no-hands: on N/cap $X/$C               N tickets started
             no-hands: drain <reason> N/cap $X/$C   no new starts; approvals stay automatic (ticket-cap is the cap reached)
             no-hands: stop cost-cap $X/$C          the Chief of Staff cancels the children, then `end`
             no-hands: stop stopped-by-user         the user said `stop everything` after the run began
             no-hands: stop <why>                   setting off | start message not verified
-            no-hands: stop cost unknown (<PREFIX>-N)   the first ticket in run order whose cost cannot be read, such as a Cursor run on a model with no price or an unreadable Cursor store
+            no-hands: stop cost unknown (<PREFIX>-N)   the first ticket in run order whose cost cannot be read, such as a Cursor or Codex run on a model with no price or an unreadable Cursor store or Codex rollout
         With --next (without it the output is the one line above, nothing else), `check` prints more after that line:
             action: fill | drain | stop | off      on -> fill, drain -> drain, stop -> stop, off -> off
             No Hands on: <N> of <cap> tickets, $<X> of $<C>.                        the report line, for on
