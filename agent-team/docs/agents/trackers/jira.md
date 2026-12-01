@@ -1,6 +1,6 @@
 # Jira adapter
 
-**Partly tested.** One run on Jira Cloud with `mcp-atlassian` (2026-11-30, [#504](https://github.com/collective-wisdom-org/collective-wisdom/issues/504)); `jira-reference.md` § Assumptions to check lists what it proved and what is open. The Rovo tool names come from Atlassian's published page (`https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/`, checked 2026-11-03) and have never been run. The `mcp-atlassian` argument shapes come from its source (`sooperset/mcp-atlassian`, commit `29518e3`); if your server lists different names or shapes, adjust. Do not advertise Jira as fully supported until the open checklist lines are done.
+**Partly tested.** One run on Jira Cloud with `mcp-atlassian` (2026-11-30, [#504](https://github.com/collective-wisdom-org/collective-wisdom/issues/504)); `jira-reference.md` § Assumptions to check lists what it proved and what is open. The Rovo tool names come from Atlassian's published page (`https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/`, checked 2026-11-03) and have never been run. #504 did not name the server; `mcp-atlassian` is inferred because the tool names match that project's source exactly. The `mcp-atlassian` argument shapes come from its source (`sooperset/mcp-atlassian`, commit `29518e3`); if your server lists different names or shapes, adjust. Do not advertise Jira as fully supported until the open checklist lines are done.
 
 How each operation in [README.md](README.md) runs on Jira, through the Atlassian Rovo MCP (v2) or `mcp-atlassian`, whichever is connected. `<TEAM>` is the Jira projects named by `Jira project key` in `project.md`.
 
@@ -13,7 +13,7 @@ Each operation names the call, then its tool on each server: `call` (`RovoTool` 
 | search | `searchJiraIssuesUsingJql` | `jira_search` |
 | get | `getJiraIssue` | `jira_get_issue` |
 | comments | `listJiraIssueComments` | `jira_get_issue` with `comment_limit` (comments come inline) |
-| field meta | `getJiraIssueTypeMetaWithFields` | `jira_search_fields`, only for a custom field |
+| field meta | `getJiraIssueTypeMetaWithFields` | `jira_get_project_issue_types`, then `jira_get_create_fields` (`project_key`, `issue_type_id`); `jira_search_fields` only to find a custom field |
 | create | `createJiraIssue` | `jira_create_issue` |
 | edit | `editJiraIssue` | `jira_update_issue` (`fields` JSON) |
 | transitions | `listJiraIssueTransitions` | `jira_get_transitions` |
@@ -24,7 +24,7 @@ Each operation names the call, then its tool on each server: `call` (`RovoTool` 
 
 Rovo v2 lists only its "Primary" tools by default; the rest go through `discover` and `executeRead` / `executeWrite`. Not Primary: `listJiraIssueTransitions`, `listJiraIssueLinkTypes`, `createJiraIssueLink`, `listJiraIssueComments`, `getJiraIssueTypeMetaWithFields`.
 
-**Deferred tools.** A host may defer MCP tools, writes most often, so a tool missing from the first list may still exist. Before concluding a write is impossible, search for it by exact name (for example `jira_transition_issue`, or the prefixed form `mcp__<server>__jira_transition_issue`). Still missing after that search: `mcp-atlassian` may run with `READ_ONLY_MODE` or a tool filter (`ENABLED_TOOLS`, `TOOLSETS`). Stop and report which tool is missing. Never work around it, for example with a REST call.
+**Deferred tools.** A host may defer MCP tools, writes most often, so a tool missing from the first list may still exist. Before concluding a write is impossible, search for it by exact name on the configured Atlassian server only, in its `mcp__<server>__` form (for example `mcp__<server>__jira_transition_issue`). Never accept a same-named tool from another server. Still missing after that search: `mcp-atlassian` may run with `READ_ONLY_MODE` or a tool filter (`ENABLED_TOOLS`, `TOOLSETS`). Stop and report which tool is missing. Never work around it, for example with a REST call.
 
 ## `project.md` rows
 
@@ -55,7 +55,7 @@ Rovo v2 lists only its "Primary" tools by default; the rest go through `discover
 - **Priority.** Urgent is Highest; High, Medium and Low match. Lowest is unused.
 - **Labels.** `agent`, `agent-skip`, area and type are Jira labels, not issue types.
 - **Parent.** The Epic or parent field, set with `edit` (`editJiraIssue` / `jira_update_issue`).
-- **Blocked-by.** The `Blocks` link type: the blocker is the outward issue, the blocked ticket the inward issue. Check the direction in the first run.
+- **Blocked-by.** The `Blocks` link type: the blocker is the outward issue, the blocked ticket the inward issue. Verified on `mcp-atlassian` (`jira-reference.md`); check it in the first Rovo run.
 - **Duplicates.** Canceled plus a comment.
 - **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since one name can mean different states in two projects. Wrap the joined clauses in one more pair of parentheses before `AND`ing other filters: `project in (ABC, DEF) AND ((project = ABC AND status = "X") OR (project = DEF AND status = "Y")) AND <other filters>`.
 - **Write scope.** Either server acts with the authorising account's rights across the whole site (Rovo: the OAuth user; `mcp-atlassian`: the API token's user). Write (create, edit, transition, comment, link) only to keys starting with a listed `<key>-`, with only the tools named here. Authorise with an account limited to those projects where possible.
@@ -66,7 +66,7 @@ Rovo v2 lists only its "Primary" tools by default; the rest go through `discover
 
 ### `list-tickets`
 
-`search` (`searchJiraIssuesUsingJql` / `jira_search`) with a JQL string and a field list (`fields` on `jira_search`). Build the JQL from the filters:
+`search` (`searchJiraIssuesUsingJql` / `jira_search`) with a JQL string and a field list (`fields` on `jira_search`). `jira_search` returns 10 results by default: pass `limit` (up to 50) and page with `page_token` (Cloud) or `start_at` (Server/Data Center) until the results run out. Build the JQL from the filters:
 
 - state: `status = "<mapped name>"`; for several keys, the grouped per-key clauses of Conventions § JQL. Backlog is the Backlog status name
 - label: `labels = "<name>"`
@@ -87,7 +87,7 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `create-ticket`
 
-`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_search_fields`, the latter only for a custom field) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`; `labels`, `priority` and `parent` go in `additional_fields`. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog.
+`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_get_project_issue_types` then `jira_get_create_fields`) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`; `labels`, `priority` and `parent` go in `additional_fields`. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog.
 
 ### `edit-description`
 
@@ -119,7 +119,7 @@ The same, removing one name (on `jira_update_issue`, the current list minus that
 
 ### `list-children`
 
-`search` (`searchJiraIssuesUsingJql` / `jira_search`) with `parent = KEY`; ask for `key` only when existence is all that matters.
+`search` (`searchJiraIssuesUsingJql` / `jira_search`) with `parent = KEY`, paging as in `list-tickets`; ask for `key` only when existence is all that matters.
 
 ### `set-blocked-by`
 
