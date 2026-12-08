@@ -6,7 +6,7 @@ Read on a `start <ID>` line from `cos_todo.py`, a `start-todo` plan line, a `pro
 
 On Jira, `list-children` (limit 1) on the ticket first. A container is not started: `add-label` `agent-skip` and list it under Needs you as `<KEY>: <title>, has sub-tickets; move its subtasks to Todo instead`. The Backlog pick never offers one; this catches a story the user moved to Todo. Then `get-ticket` it. Too vague to spec without guessing: `comment` your questions, `add-label` `agent-skip`, list it under Needs you, don't start it.
 
-**Board mode** (`Tracker` `jira` with `Jira repo:` rows; `jira.md` § Ticket repo): resolve the ticket's repo before step 1. `get-ticket` with `labels`, `issuetype` and `parent`, and the parent's `labels` for a subtask. Read `t3_project_list` once per turn, all pages merged. Run `python3 ~/.collective-wisdom/scripts/cos_board.py resolve <KEY> --next` with `{"ticket": {"key", "labels", "subtask", "parent": {"key", "labels"}}, "projects": [...]}` on stdin through a quoted heredoc, and do what its `next:` line says. `blocked` takes the too-vague path above (comment, `agent-skip`, Needs you). `this-repo`: go on as for a repo-only Chief of Staff. Exit 2: don't start it; one Cleanup line.
+**Board mode** (`Tracker` `jira` with `Jira repo:` rows; `jira.md` § Ticket repo): resolve the ticket's repo before step 1. `get-ticket` with `labels`, `issuetype` and `parent`, and the parent's `labels` for a subtask. Read `t3_project_list` once per turn, all pages merged. Run `python3 ~/.collective-wisdom/scripts/cos_board.py resolve <KEY> --next` with `{"ticket": {"key", "labels", "subtask", "parent": {"key", "labels"}}, "projects": [...]}` on stdin through a quoted heredoc, and do what its `next:` line says. `blocked`: the too-vague path above. `this-repo`: go on as for a repo-only Chief of Staff. Exit 2: don't start it; one Cleanup line.
 
 Otherwise:
 
@@ -20,7 +20,7 @@ Fill in the angle brackets. Send the rest as written. In board mode, `<target>`,
 
 ```
 Repo: <owner/repo> (root checkout <root>). Test: <test>. Lint: <lint or none>.
-Board home: <board home root>. Ticket ids, the tracker and the Jira rows come from <board home root>/docs/agents/project.md; prefix only tracker calls with PROJECT_MD=<board home root>/docs/agents/project.md, one command at a time; never export it, so merge_pr.py and the review scripts read this repo. The PR's ticket link is the Jira browse URL (the board's ticket-url), with no Closes line. Everything else comes from this repo's docs/agents/project.md.
+Board home: <board home root>. Ticket ids, the tracker and the Jira rows come from <board home root>/docs/agents/project.md: prefix only tracker calls with PROJECT_MD=<board home root>/docs/agents/project.md, one command at a time, never exported, so merge_pr.py and the review scripts read this repo. The PR's ticket link is the board's ticket-url, no Closes line. All else comes from this repo's docs/agents/project.md.
 ```
 
 ```
