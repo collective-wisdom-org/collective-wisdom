@@ -37,7 +37,7 @@ This repo runs its own Chief of Staff the way an app does: from the machine inst
 ## Requirements
 
 - T3 Code, for the Chief of Staff and child threads (the skills call its thread tools)
-- A ticket tracker: Linear (the Linear MCP), GitHub Issues (no extra tool) or Jira (the Atlassian Rovo MCP or `mcp-atlassian`). See Choosing a tracker
+- A ticket tracker: Linear (the Linear MCP), GitHub Issues (no extra tool) or Jira (the Atlassian Rovo MCP, `mcp-atlassian`, or the Atlassian v1 MCP at `https://mcp.atlassian.com/v1/mcp`, which is deprecated and stops working on 2027-03-01). See Choosing a tracker
 - GitHub CLI (`gh`), used through `~/.collective-wisdom/scripts/gh.sh`; see `agent-team/docs/agents/github-auth.md`
 - Python 3.10 or newer, to run `install.sh` and the scripts
 - `pytest` (for example `uvx pytest`), to run the script tests
@@ -155,7 +155,7 @@ The `Tracker` row in `docs/agents/project.md` § Identity picks where tickets li
 
 - `linear`: the default. Needs the Linear MCP and the Linear rows in `project.md`.
 - `github`: tickets are GitHub issues in the repo, driven through `~/.collective-wisdom/scripts/gh.sh`. States and priority are labels.
-- `jira`: through the Atlassian Rovo MCP or `mcp-atlassian`. Partly tested: one run on Jira Cloud with `mcp-atlassian`; labels, comments and Canceled are not checked yet, see `agent-team/docs/agents/trackers/jira-reference.md`. Rovo has never been run.
+- `jira`: through the Atlassian Rovo MCP, `mcp-atlassian` or the Atlassian v1 MCP (deprecated, stops working on 2027-03-01). Partly tested: two runs on Jira Cloud, `mcp-atlassian` on 2026-11-30 and v1 on 2026-12-07; the v1 run covered labels and comments, and a Canceled transition is still unchecked, see `agent-team/docs/agents/trackers/jira-reference.md`. Rovo has never been run.
 
 Skills describe each step as an operation ("set the ticket to In Review"), and one adapter doc per tracker in `agent-team/docs/agents/trackers/` says how to do it. Switching an existing app to another tracker is not automated: open tickets, `.agent-team/state.json` and the `agent` labels do not move. Switch only with the team stopped and the state file empty.
 
