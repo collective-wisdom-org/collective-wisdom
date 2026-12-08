@@ -23,6 +23,7 @@ Exit 2 with `todo: cannot <what>` when stdin is not usable, or a get-ticket resu
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,12 +51,16 @@ def rank(t):
     p = p.get("name", p.get("value")) if isinstance(p, dict) else p
     if type(p) is int and 1 <= p <= 4:
         return p - 1
+    p = "urgent" if isinstance(p, str) and p.lower() == "highest" else p  # Jira's name for Urgent
     return PRIORITY.index(p.lower()) if isinstance(p, str) and p.lower() in PRIORITY else len(PRIORITY)
 
 
 def created(t):
     fields = t.get("fields") if isinstance(t.get("fields"), dict) else {}
-    dt = cos_state.parse(t.get("createdAt") or t.get("created") or fields.get("created"))
+    raw = t.get("createdAt") or t.get("created") or fields.get("created")
+    if isinstance(raw, str):  # Jira's +0000 offset: Python 3.10's fromisoformat needs +00:00
+        raw = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", raw)
+    dt = cos_state.parse(raw)
     return (False, dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)) if dt else (True, datetime.min.replace(tzinfo=timezone.utc))
 
 

@@ -45,6 +45,13 @@ def run(monkeypatch, capsys, stdin, *flags):
              {"key": "ABC-4", "priority": "High", "created": "2026-11-01T00:00:00.000+0000"}],
             ["get ABC-4", "get ABC-3", "get ABC-2", "get ABC-1"],
         ),
+        # Jira's Highest is Urgent and outranks High; a +0000 created string orders by time
+        (
+            [{"key": "ABC-1", "fields": {"priority": {"name": "High"}, "created": "2026-11-01T00:00:00.000+0000"}},
+             {"key": "ABC-2", "fields": {"priority": {"name": "Highest"}, "created": "2026-11-05T00:00:00.000+0000"}},
+             {"key": "ABC-3", "fields": {"priority": {"name": "High"}, "created": "2026-10-01T00:00:00.000+0000"}}],
+            ["get ABC-2", "get ABC-3", "get ABC-1"],
+        ),
         ([], ["todo: none"]),
         ([t(1, labels=["agent-skip"])], ["todo: none"]),
     ],
