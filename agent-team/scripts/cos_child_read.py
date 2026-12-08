@@ -2,7 +2,7 @@
 """A child's newest assistant message and run status in a few lines, from T3's local store, read-only.
 
 Usage:
-    ~/.collective-wisdom/scripts/cos_child_read.py [--db PATH] <PREFIX>-N <childThreadId> [--after POSITION] [--next]
+    ~/.collective-wisdom/scripts/cos_child_read.py [--db PATH] [--file STATE] <PREFIX>-N <childThreadId> [--after POSITION] [--next]
 
 Looks at the thread's newest run and, in it, the newest finished assistant message at a position
 after --after (a message at or before it is not new). When that run is completed and the message holds
@@ -20,7 +20,7 @@ marker is BUILD READY (an old SPEC READY counts), MERGE READY, BLOCKED, MERGED o
 the last line of the message that starts with one of them, and a block runs from that line to the end
 of the message. A running run prints just "marker none", and a completed run with no new
 assistant message prints "marker none new=0" (no item=).
-field lines: specPath, specSha, branch (from the Spec:, Commit: and Link: lines; the branch must be this ticket's, as in cos_handoff) for BUILD READY; pr and
+field lines: specPath, specSha, branch (from the Spec:, Commit: and Link: lines; the branch must be this ticket's, as in cos_handoff, with the branch heads of its repo when the ticket in --file has a `repo`) for BUILD READY; pr and
 headSha (from PR: and Head:) for MERGE READY; pr for MERGED #N. A value that fails its pattern, or a
 missing line, prints name=? and the Chief of Staff reads that item in full.
 block: follows for BUILD READY, MERGE READY and BLOCKED only. Each line is cut at 200 characters and the
@@ -49,7 +49,7 @@ already-seen message as new: a repeat notice, harmless.
 `next: <instruction>`, from the table NEXT below: how to record the read in state and what each marker does. `field` lines with no `?`,
 `block:` and the `| ` lines have none. A read that exits 2 prints no `next:`; fallbacks.md § Child read gives the same steps by hand.
 
---db defaults to ~/.t3/userdata/statev2.sqlite and is opened with mode=ro. Exit 0 with output. Exit 2
+--db defaults to ~/.t3/userdata/statev2.sqlite and is opened with mode=ro. --file (default the state file under the repo root) is read only for the BUILD READY branch. Exit 0 with output. Exit 2
 and "cos_child_read: schema changed" when the database or a table is not as expected,
 "cos_child_read: thread not found" when the thread row is missing.
 """
@@ -57,6 +57,7 @@ and "cos_child_read: schema changed" when the database or a table is not as expe
 import argparse
 import contextlib
 import io
+import json
 import re
 import sqlite3
 import sys
@@ -68,6 +69,7 @@ import cos_handoff  # noqa: E402
 import project_config  # noqa: E402
 
 DEFAULT_DB = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
+DEFAULT_STATE = cos_handoff.ROOT / ".agent-team" / "state.json"
 LINE_CAP, BLOCK_CAP, TAIL_CAP = 200, 1500, 400
 MARKER = re.compile(r"^[ \t]*[*`_]*(BUILD READY|SPEC READY|MERGE READY|BLOCKED:|MERGED #(\S*))", re.M)
 # One space for each line separator but "\n" and each control character but "\t" and "\n": the length stays.
@@ -122,7 +124,15 @@ def field(block, label):
     return m.group(1).strip("`<>*") if m else None
 
 
-def fields(name, block, arg, ticket):
+def ticket_rows(ticket, state):
+    """The project.md rows of the repo a ticket in the state file lives in; None (this repo) without a `repo` or when the state can't be read."""
+    try:
+        return project_config.ticket_scope(json.loads(state.read_text())["tickets"][ticket])[0]
+    except (OSError, ValueError, KeyError, TypeError, SystemExit):
+        return None
+
+
+def fields(name, block, arg, ticket, state=DEFAULT_STATE):
     """The `field` line values for a marker, `?` where a value is missing or fails its pattern."""
     def ok(pattern, value):
         m = pattern.fullmatch(value or "")
@@ -137,7 +147,7 @@ def fields(name, block, arg, ticket):
     spec, link = field(block, "Spec"), field(block, "Link") or ""
     spec = spec if spec and cos_handoff.SPEC_PATH.fullmatch(spec) else None
     m = re.search(r"/blob/(.+)/" + re.escape(spec or "") + "$", link) if spec else None
-    return {"specPath": spec or "?", "specSha": ok(cos_handoff.SHA, field(block, "Commit")), "branch": ok(cos_handoff.branch_re(ticket), m.group(1) if m else None)}
+    return {"specPath": spec or "?", "specSha": ok(cos_handoff.SHA, field(block, "Commit")), "branch": ok(cos_handoff.branch_re(ticket, ticket_rows(ticket, state)), m.group(1) if m else None)}
 
 
 def cut_block(text, start):
@@ -181,7 +191,7 @@ def marker_name(m):
     return NAMES.get(m.group(1), "MERGED" if m.group(1).startswith("MERGED") else "")
 
 
-def read(db, ticket, thread, after):
+def read(db, ticket, thread, after, state=DEFAULT_STATE):
     floor = -1 if after is None else after
     row, run, item, pos, msgs = fetch(db, thread, floor)
     if not row:
@@ -191,7 +201,7 @@ def read(db, ticket, thread, after):
     found = find_marker(msgs)
     if found:
         print(f"{head} next={msgs[0][1]} item={found[0]}")
-        return report(ticket, *found)
+        return report(ticket, *found, state=state)
     if not item or pos <= floor:
         print(f"{head} next={max(floor, 0)}")
         print("marker none" + (" new=0" if status == "completed" else ""))
@@ -204,12 +214,12 @@ def read(db, ticket, thread, after):
         print(quote_lines(text.strip()[-TAIL_CAP:].split("\n")))
 
 
-def report(ticket, item, text, m):
+def report(ticket, item, text, m, state=DEFAULT_STATE):
     """The marker, field, block and cut lines for the marker match m in text."""
     name = marker_name(m)
     print(f"marker {name}")
     block = text[m.start():]
-    vals = fields(name, block, m.group(2), ticket)
+    vals = fields(name, block, m.group(2), ticket, state)
     if vals:
         print("field " + " ".join(f"{k}={v}" for k, v in vals.items()))
     if name != "MERGED":
@@ -281,6 +291,7 @@ def next_for(line):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", type=Path, default=DEFAULT_DB)
+    ap.add_argument("--file", type=Path, default=DEFAULT_STATE)
     ap.add_argument("ticket")
     ap.add_argument("thread")
     ap.add_argument("--after", type=int)
@@ -289,11 +300,11 @@ def main(argv=None):
     if not project_config.ticket_re(anchored=True).fullmatch(a.ticket):
         fail("bad ticket")
     if not a.nxt:
-        read(a.db, a.ticket, a.thread, a.after)
+        read(a.db, a.ticket, a.thread, a.after, a.file)
         return 0
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        read(a.db, a.ticket, a.thread, a.after)
+        read(a.db, a.ticket, a.thread, a.after, a.file)
     for line in out.getvalue().splitlines():
         print(line)
         text = next_for(line)

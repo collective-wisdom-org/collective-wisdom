@@ -419,9 +419,10 @@ def migrations_line(n, nums, repo=None, target=None):
     return line
 
 
-def cost_line(branch):
-    """`cost: <agent_usage.py --ticket line>`, or `cost: unknown` for any failure."""
-    m = BRANCH_RE.match(branch or "")
+def cost_line(branch, rows=None):
+    """`cost: <agent_usage.py --ticket line>`, or `cost: unknown` for any failure. rows: the ticket repo's project.md, whose branch heads count."""
+    heads = BRANCH_RE if rows is None else re.compile(f"^{project_config.branch_heads_re(rows)}([A-Za-z]+-[0-9]+)(?:-|$)")
+    m = heads.match(branch or "")
     if m:
         try:
             r = subprocess.run([sys.executable, USAGE, "--ticket", m.group(1).upper()],
@@ -451,11 +452,11 @@ def ci_lines(n, oid, rollup, lines=None):
 
 def cmd_pr(args):
     n = args.number
+    repo, rows = ticket_repo(args)
     try:
-        mode = project_config.review_mode()
+        mode = project_config.review_mode(rows)
     except SystemExit as e:
         die(str(e))
-    repo, rows = ticket_repo(args)
     target = None if rows is None else project_config.target_branch(rows)  # None: this repo's, read where it is used
     try:
         pr = gh_json("pr", "view", str(n), "--repo", repo, "--json",
@@ -497,7 +498,7 @@ def cmd_pr(args):
         *([moved] if moved else []),
         *(["conflict: yes"] if pr.get("mergeable") == "CONFLICTING" else []),
         *([flag] if flag else []),
-        cost_line(pr.get("headRefName")),
+        cost_line(pr.get("headRefName"), rows),
         f"files: {len(paths)}{'+' if len(paths) >= FILES_CAP else ''} (" + ", ".join(f"{a} {c}" for a, c in by_count) + ")",
         *flags_for(paths),
         migrations_line(n, migration_numbers(paths), repo, target),

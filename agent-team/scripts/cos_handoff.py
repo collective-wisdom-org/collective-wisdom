@@ -15,6 +15,7 @@ In Review mode `ci` the code review and security review lines become `ci: green|
 Only review comments by the gh user's own login count (the login from `gh api user`). Each verdict prints as a fixed word (PASS, CHANGES
 NEEDED, other), never the comment text; check names are whitespace-cleaned and capped. With no
 pr it prints `PR: none yet` and no Head, checks or review lines.
+A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): its `<owner>/<repo>` for gh, its branch heads and its `Review mode`.
 Checks the values the continuation template uses: branch against <branch head><prefix>-<N>-<words>,
 specPath against docs/superpowers/specs/<name>.md, specSha against hex, stage against lowercase
 words and pr against an integer. A bad value prints "reject: <field> <value>" and exits 1.
@@ -70,14 +71,14 @@ def fail(msg):
     raise SystemExit(2)
 
 
-def branch_re(tid):
-    """The branch names a ticket may have: <any branch head><prefix lower>-<N>-<words>."""
-    return re.compile(f"{project_config.branch_heads_re()}{re.escape(tid.lower())}-[a-z0-9-]+")
+def branch_re(tid, rows=None):
+    """The branch names a ticket may have: <any branch head><prefix lower>-<N>-<words>. rows: the ticket repo's project.md, None for this repo."""
+    return re.compile(f"{project_config.branch_heads_re(rows)}{re.escape(tid.lower())}-[a-z0-9-]+")
 
 
-def rejected(tid, info):
+def rejected(tid, info, rows=None):
     """First (field, value) the template must not carry, or None."""
-    branch = branch_re(tid)
+    branch = branch_re(tid, rows)
     for field, pattern, optional in (
         ("stage", STAGE, False),
         ("branch", branch, False),
@@ -94,14 +95,15 @@ def rejected(tid, info):
     return None
 
 
-def load_pr(n, path):
+def load_pr(n, path, rows=None):
+    repo = project_config.repo(rows) if rows is not None else cos_brief.REPO
     try:
         if path:
             pr = json.loads(Path(path).read_text())
-        elif cos_brief.REPO is None:
+        elif repo is None:
             raise cos_brief.ReadError("no repo")
         else:
-            pr = cos_brief.gh_json("pr", "view", str(n), "--repo", cos_brief.REPO, "--json",
+            pr = cos_brief.gh_json("pr", "view", str(n), "--repo", repo, "--json",
                                    "url,headRefOid,statusCheckRollup,comments")
             pr["login"] = cos_brief.own_login()
     except (OSError, UnicodeDecodeError, ValueError, TypeError, cos_brief.ReadError):
@@ -194,16 +196,20 @@ def main(argv=None):
         fail(f"no such ticket {tid}")
     except (OSError, UnicodeDecodeError, ValueError, TypeError):
         fail("unreadable state file")
-    bad = rejected(tid, info)
+    try:
+        rows = project_config.ticket_scope(info)[0]
+    except SystemExit:
+        fail("unreadable repo config")
+    bad = rejected(tid, info, rows)
     if bad:
         print(f"reject: {bad[0]} {' '.join(str(bad[1]).split())[:100]}")
         say_next("reject")
         return 1
-    pr = load_pr(info["pr"], args.pr) if info.get("pr") is not None else None
+    pr = load_pr(info["pr"], args.pr, rows) if info.get("pr") is not None else None
     ci = None
     if pr is not None:
         try:
-            mode = project_config.review_mode()
+            mode = project_config.review_mode(rows)
         except SystemExit as e:
             fail(str(e))
         if mode == "ci":

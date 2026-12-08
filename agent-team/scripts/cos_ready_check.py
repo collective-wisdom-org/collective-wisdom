@@ -224,16 +224,13 @@ def check(state, prs=None, refs=None):
     """(lines, flagged): flagged is [(ticket, "ready" | "conflict" | "pushed")]. prs and refs are read from
     GitHub when None. Calls fail() (exit 2) when something can't be read."""
     lines, flagged, checked = [], [], 0
-    builds = list(tickets_in(state, "build"))
-    mode = "agents"
-    if builds:
+    lists = {}  # repo -> its open PRs, one read each when prs is not given
+    for tid, info in tickets_in(state, "build"):
+        rows = rows_of(info)
         try:
-            mode = project_config.review_mode()
+            mode = project_config.review_mode(rows)
         except SystemExit as e:  # a bad value is a failed check, never `agents`
             fail(str(e))
-    lists = {}  # repo -> its open PRs, one read each when prs is not given
-    for tid, info in builds:
-        rows = rows_of(info)
         here = project_config.repo(rows)
         if prs is None and here not in lists:
             lists[here] = load_prs(None, rows)

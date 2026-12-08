@@ -140,3 +140,22 @@ def test_unreadable_store_exits_2(tmp_path, capsys, kind):
         cos_child_read.main(["--db", str(db), "ABC-5", "missing" if kind == "no thread" else "t"])
     assert e.value.code == 2
     assert capsys.readouterr().err.strip() == "cos_child_read: " + ("schema changed" if kind == "no tables" else "thread not found")
+
+
+@pytest.mark.parametrize(
+    "branch, repo, want",
+    [
+        ("feat/abc-5-x", False, "branch=feat/abc-5-x"),  # no `repo` in state: this repo's heads
+        ("feat/abc-5-x", True, "branch=?"),  # the ticket repo's head is `work/`
+        ("work/abc-5-x", True, "branch=work/abc-5-x"),
+    ],
+)
+def test_build_ready_branch_uses_the_ticket_repo_heads(tmp_path, capsys, branch, repo, want):
+    (tmp_path / "app" / "docs" / "agents").mkdir(parents=True)
+    (tmp_path / "app" / "docs" / "agents" / "project.md").write_text("| Repo | `acme/app` |\n| Branch pattern | `work/<prefix>-N-x` |\n")
+    entry = {"repo": {"name": "app", "repo": "acme/app", "root": str(tmp_path / "app"), "projectId": "p"}} if repo else {}
+    (tmp_path / "state.json").write_text(json.dumps({"tickets": {"ABC-5": entry}}))
+    db = tmp_path / "s.sqlite"
+    store(db, items(BUILD.replace("feat/abc-5-x", branch)))
+    assert cos_child_read.main(["--db", str(db), "--file", str(tmp_path / "state.json"), "ABC-5", "t"]) == 0
+    assert want in capsys.readouterr().out

@@ -19,13 +19,13 @@ on-head request, the ticket is `waiting needs <those logins>` instead, so one re
 
 A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): gh runs in its root checkout and the codeowners come from
 its CODEOWNERS on its merge target. --route does the same for the PR of --ticket (read from --file); without --ticket it reads this repo.
-`Require teammate approval` stays this repo's.
+`Require teammate approval` is read from that repo's project.md too, as its merge gate does.
 
 --route decides where a fresh MERGE READY goes. Prints one line, exit 0:
     route awaiting-merge
     route awaiting-review needs <names>    (review_stop() blocks, or GitHub's decision is CHANGES_REQUESTED)
     route moved head <short>               (the PR head is not --head)
-    route awaiting-merge (unreadable: <what>)   (merge_pr.py still gates at merge)
+    route awaiting-merge (unreadable: <what>)   (merge_pr.py still gates at merge; <what> is also `state file` when --ticket's state can't be read)
 --next (with --route only; without it the output is the line above) prints `next: <instruction>` after it, from the table NEXT_ROUTE below: the
 stage op, and for `awaiting-review` how its approval block differs from an `awaiting-merge` one.
 
@@ -108,8 +108,8 @@ def names(items):
     return ", ".join(safe(x) for x in items)
 
 
-def rule_row():
-    rule = project_config.setting("Require teammate approval")
+def rule_row(rows=None):
+    rule = project_config.setting("Require teammate approval", rows)
     rule = rule.lower() if rule else None
     if rule not in (None, "off", "on"):
         raise Unreadable("bad Require teammate approval row")
@@ -201,8 +201,8 @@ def verdict(f, head, relayed=None):
 def route(n, head, prs, run=run_gh, info=None):
     """The one line that says where a MERGE READY at head goes. info is the state ticket entry the PR belongs to, or None for this repo."""
     try:
-        rule = rule_row()
         run, root, rows = scoped(run, info)
+        rule = rule_row(rows)
         f = facts(n, read_pr(n, prs, run), rule, identity(run) if rows is None else identity(run, root, rows))
         if not f["headRefOid"].startswith(head):
             return f"route moved head {f['headRefOid'][:7]}"
@@ -272,17 +272,13 @@ def tickets(state):
 def check(state, prs=None, run=run_gh):
     """(lines, flagged): flagged is [(ticket, word)] for each line to act on."""
     items = list(tickets(state))
-    lines, flagged, rule, rule_ok, who = [], [], None, True, {}
-    if items:
-        try:
-            rule = rule_row()
-        except Unreadable:
-            rule_ok = False
+    lines, flagged, who = [], [], {}
     for tid, n, head, relayed in items:
         try:
-            if not rule_ok or n is None or head is None:
+            if n is None or head is None:
                 raise Unreadable("nothing to check")
             tick_run, root, rows = scoped(run, state["tickets"][tid])
+            rule = rule_row(rows)  # the ticket repo's row: its merge gate reads that one
             if str(root) not in who:  # one identity read per repo: the codeowners differ by repo
                 try:
                     who[str(root)] = identity(tick_run) if rows is None else identity(tick_run, root, rows)
@@ -316,14 +312,20 @@ def main(argv=None):
     if args.route is not None or args.head is not None:
         if not (args.route and re.fullmatch(r"[0-9]+", args.route) and args.head and re.fullmatch(r"[0-9a-fA-F]{7,40}", args.head)):
             fail("usage: --route <PR number> --head <sha, 7+ hex>")
-        info = None
+        info, state_ok = None, True
         if args.ticket is not None:
             if not TICKET.fullmatch(args.ticket):
                 fail("usage: --ticket <PREFIX>-N")
-            info = load_state(args.file)["tickets"].get(args.ticket)
-            if not isinstance(info, dict):
-                fail(f"no such ticket {args.ticket}")
-        line = route(int(args.route), args.head.lower(), prs) if info is None else route(int(args.route), args.head.lower(), prs, info=info)
+            try:
+                info = json.loads(args.file.read_text())["tickets"].get(args.ticket)
+            except (OSError, UnicodeDecodeError, ValueError, KeyError, AttributeError):
+                state_ok = False
+            if state_ok and not isinstance(info, dict):
+                fail(f"usage: --ticket {args.ticket} is not in the state file")
+        if not state_ok:  # like an unreadable PR: merge_pr.py still gates at merge
+            line = "route awaiting-merge (unreadable: state file)"
+        else:
+            line = route(int(args.route), args.head.lower(), prs) if info is None else route(int(args.route), args.head.lower(), prs, info=info)
         print(line)
         if args.nxt:
             print(f"next: {next_route(line)}")

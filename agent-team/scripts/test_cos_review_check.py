@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import json
 from pathlib import Path
@@ -127,6 +128,25 @@ def test_check_covers_every_awaiting_review_ticket(setup, capsys):
 def test_route(setup, capsys, row, raw, head, want):
     argv = setup(row, {} if raw is None else {"5": raw})  # None: the PR is not in the file
     assert cos_review_check.main([*argv, "--route", "5", "--head", head]) == 0
+    assert capsys.readouterr().out.splitlines() == [want]
+
+
+@pytest.mark.parametrize(
+    "ticket, state, code, want",
+    [
+        ("ABC-1", "ok", 0, "route awaiting-merge"),
+        ("ABC-9", "ok", 2, "cos_review_check: usage: --ticket ABC-9 is not in the state file"),  # a wrong call: the cos_child_read next text says fix it
+        ("ABC-1", "not json", 0, "route awaiting-merge (unreadable: state file)"),  # never a crash, like an unreadable PR
+        ("ABC-1", None, 0, "route awaiting-merge (unreadable: state file)"),
+    ],
+)
+def test_route_ticket_that_is_missing_or_has_no_readable_state(setup, tmp_path, capsys, ticket, state, code, want):
+    argv = setup("off", {"5": pr()})
+    if state != "ok":
+        (tmp_path / "state.json").unlink() if state is None else (tmp_path / "state.json").write_text(state)
+    with pytest.raises(SystemExit) if code else contextlib.nullcontext() as e:
+        assert cos_review_check.main([*argv, "--route", "5", "--head", HEAD, "--ticket", ticket]) == code
+    assert code == 0 or e.value.code == code
     assert capsys.readouterr().out.splitlines() == [want]
 
 

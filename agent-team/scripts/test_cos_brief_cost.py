@@ -63,7 +63,7 @@ def test_pr_review_lines_by_mode(tmp_path, monkeypatch, capsys, rows, rollup, th
     gql = {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": threads}}}}}
     monkeypatch.setattr(cos_brief, "gh", lambda *a: json.dumps(gql if "graphql" in a else pr))
     monkeypatch.setattr(cos_brief, "own_login", lambda: "me")
-    monkeypatch.setattr(cos_brief, "cost_line", lambda b: "cost: unknown")
+    monkeypatch.setattr(cos_brief, "cost_line", lambda b, rows=None: "cost: unknown")
     cos_brief.cmd_pr(type("A", (), {"number": 5, "head": None})())
     out = capsys.readouterr().out
     assert all(w in out.splitlines() for w in want) and not any(a in out for a in absent)

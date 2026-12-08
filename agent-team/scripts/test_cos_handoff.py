@@ -37,6 +37,7 @@ MERGE = {
     "stage": "awaiting-merge", "branch": "feat/abc-1-x", "specPath": SPEC_PATH, "specSha": "1a2b3c4d",
     "pr": 14, "headSha": HEAD, "status": "awaiting-merge since 21:25:\nPR #14 head 1a2b3c4.",
 }
+REPO_ENTRY = {"name": "app", "repo": "acme/app", "root": "<tmp>/app", "projectId": "p-app"}
 SPEC_ONLY = {**MERGE, "stage": "awaiting-build", "pr": None, "headSha": None}
 
 
@@ -65,9 +66,16 @@ SPEC_ONLY = {**MERGE, "stage": "awaiting-build", "pr": None, "headSha": None}
         ({**MERGE, "specPath": "docs/../etc/passwd.md"}, PR, ["reject: specPath docs/../etc/passwd.md"], 1),
         ({**MERGE, "specSha": "main"}, PR, ["reject: specSha main"], 1),
         (MERGE, "not json", ["cos_handoff: cannot read PR #14"], 2),
+        # a ticket with a `repo` in state reads that repo's heads (`work/`), not the board's (`feat/`)
+        ({**MERGE, "branch": "work/abc-1-x", "repo": REPO_ENTRY}, PR, ["Branch: work/abc-1-x"], 0),
+        ({**MERGE, "repo": REPO_ENTRY}, PR, ["reject: branch feat/abc-1-x"], 1),
     ],
 )
 def test_handoff_block(tmp_path, capsys, ticket, pr, want, code):
+    if "repo" in ticket:
+        (tmp_path / "app" / "docs" / "agents").mkdir(parents=True)
+        (tmp_path / "app" / "docs" / "agents" / "project.md").write_text("| Repo | `acme/app` |\n| Branch pattern | `work/<prefix>-N-x` |\n")
+        ticket = {**ticket, "repo": {**ticket["repo"], "root": str(tmp_path / "app")}}
     (tmp_path / "state.json").write_text(json.dumps({"tickets": {"ABC-1": ticket}}))
     argv = ["ABC-1", "--file", str(tmp_path / "state.json")]
     if pr is not None:
@@ -128,3 +136,12 @@ def test_handoff_review_lines_by_mode(tmp_path, monkeypatch, capsys, rows, pr, c
     assert run(["ABC-1", "--file", str(tmp_path / "state.json"), "--pr", str(tmp_path / "pr.json")]) == code
     out = capsys.readouterr().out
     assert all(w in out for w in want) and not any(a in out for a in absent)
+
+
+@pytest.mark.parametrize("rows, repo", [(None, cos_handoff.cos_brief.REPO), ([("Repo", "`acme/app`")], "acme/app")])
+def test_pr_is_read_in_the_ticket_repo(monkeypatch, rows, repo):
+    seen = []
+    monkeypatch.setattr(cos_handoff.cos_brief, "gh_json", lambda *a: seen.append(a) or {"url": PR["url"], "headRefOid": HEAD})
+    monkeypatch.setattr(cos_handoff.cos_brief, "own_login", lambda: "bot")
+    cos_handoff.load_pr(14, None, rows)
+    assert seen[0][seen[0].index("--repo") + 1] == repo

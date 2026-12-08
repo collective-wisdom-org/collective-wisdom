@@ -37,6 +37,8 @@ test('a ticket with a valid repo gets its repo name and its own repo PR link; an
     ['no name', { repo: 'o/api' }, undefined, 'https://github.com/o/r/pull/7'],
     ['bad repo', { name: 'api', repo: 'api' }, undefined, 'https://github.com/o/r/pull/7'],
     ['hostile repo', { name: 'api', repo: 'o/api/../../x?y' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['dot owner', { name: 'api', repo: '../api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['dot name', { name: 'api', repo: 'o/..' }, undefined, 'https://github.com/o/r/pull/7'],
   ]
   for (const [name, repo, want, pr] of cases) {
     const r = firstRow({ state: stateOf('CW-1', { pr: 7, ...(repo === undefined ? {} : { repo }) }) })

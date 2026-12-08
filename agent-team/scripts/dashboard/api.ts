@@ -55,7 +55,7 @@ function trackerIsGithub(markdown: string): boolean {
   return firstTicked(rowValue(markdown, 'Tracker'))?.toLowerCase() === 'github'
 }
 
-const TICKET_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+const TICKET_REPO = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/ // no `.` or `..` as owner or name
 /** A state ticket's `repo` (written by a board's Chief of Staff): its display name and `<owner>/<repo>`. Anything else, including an absent key, gives null. */
 function ticketRepo(x: unknown): { name: string; repo: string } | null {
   if (!isObj(x) || typeof x.name !== 'string' || !x.name || x.name.length > NAME_MAX || typeof x.repo !== 'string' || !TICKET_REPO.test(x.repo)) return null

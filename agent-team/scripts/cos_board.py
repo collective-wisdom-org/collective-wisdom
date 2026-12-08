@@ -18,7 +18,7 @@ project_config.repo_facts(). Output, one line each:
     state: <JSON>                                           the value of the ticket's `repo` state key, for the start op
     blocked <KEY>: <reason>                                 exit 1: the repo: or BLOCKED: line of project_config, `no T3 project for
                                                             <owner/repo>` or `two T3 projects for <owner/repo>`
-Exit 2: a bad call or unreadable input, one `cos_board: <what>` line on stderr, nothing on stdout.
+Exit 2: a bad call or unreadable input (also a T3 project whose root or id has control characters, repeated spaces or over 300 characters), one `cos_board: <what>` line on stderr, nothing on stdout.
 Every printed text from the ticket (a label in a reason) is cut to one line of 300 characters with control characters as spaces.
 
 --next adds `next:` lines (indented lines after the first belong to it) saying what to do with the line: fill the child task template
@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).absolute().parent))
 import cos_peer  # noqa: E402
 import project_config  # noqa: E402
 
-KEY = re.compile(r"[A-Z][A-Z0-9]*-\d+")
+KEY = re.compile(r"[A-Z][A-Z0-9]*-[0-9]+")
 MAX_LEN = 300
 CONTROL = re.compile("[\x00-\x1f\x7f-\x9f  ]+")
 
@@ -116,6 +116,8 @@ def resolve(key, nxt):
     pid, where = p.get("id"), p.get("workspaceRoot")
     if not (isinstance(pid, str) and pid and isinstance(where, str) and Path(where).is_absolute()):
         raise Unreadable(f"the T3 project for {owner_repo} has no id or no absolute workspaceRoot")
+    if clean(pid) != pid or clean(where) != where:  # the fact lines and the `state:` JSON must carry the same value
+        raise Unreadable(f"the T3 project for {owner_repo} has a root or id with control characters, repeated spaces or over {MAX_LEN} characters")
     try:
         facts = project_config.repo_facts(where, owner_repo, key)
     except SystemExit as e:

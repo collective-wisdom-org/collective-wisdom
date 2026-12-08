@@ -128,9 +128,13 @@ def test_resolve_exit_2_on_bad_input(world, capsys):
         (json.dumps({"ticket": {**ticket(), "labels": "repo:app"}, "projects": []}), {}),
         (json.dumps({"ticket": ticket(["repo:app"]), "projects": [{**world.projects[0], "workspaceRoot": "rel"}]}), {}),
         (json.dumps({"ticket": ticket(["repo:app"]), "projects": []}), {"rows": "| Jira repo: Bad | `acme/app` |\n"}),
+        # a root or id that clean() would change: the fact line and the `state:` JSON would differ
+        (json.dumps({"ticket": ticket(["repo:app"]), "projects": [{**world.projects[0], "workspaceRoot": "/a  b"}]}), {}),
+        (json.dumps({"ticket": ticket(["repo:app"]), "projects": [{**world.projects[0], "id": "p\na"}]}), {}),
     ]
     for stdin, board in bad:
         assert world(stdin, **board) == 2, stdin
         cap = capsys.readouterr()
         assert cap.out == "" and cap.err.startswith("cos_board: "), stdin
-    assert cos_board.main(["resolve", "def-12"]) == 2 and capsys.readouterr().out == ""
+    for key in ("def-12", "DEF-\u0661\u0662"):  # lower case, and Arabic-Indic digits
+        assert cos_board.main(["resolve", key]) == 2 and capsys.readouterr().out == ""

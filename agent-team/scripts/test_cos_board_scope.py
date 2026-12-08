@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import project_config
 from app_root import root as board_root
 
 
@@ -20,12 +21,16 @@ def load(name):
     return mod
 
 
-cos_head_check, cos_approve_pr, cos_merged_check = (load(n) for n in ("cos_head_check", "cos_approve_pr", "cos_merged_check"))
+cos_head_check, cos_approve_pr, cos_merged_check, cos_review_check = (
+    load(n) for n in ("cos_head_check", "cos_approve_pr", "cos_merged_check", "cos_review_check")
+)
 
 HEAD = "a" * 40
 BOARD = board_root()
 # ticket, its repo name (None: no `repo` in state), that repo's merge target; the board home has no `Merge target branch` row, so `main`
 TICKETS = [("ABC-1", "app", "develop"), ("ABC-2", "api", "trunk"), ("ABC-3", None, "main")]
+# the rows the board home has none of: app reviews in ci mode, api needs a teammate's approval
+EXTRA = {"app": "| Review mode | `ci` |\n", "api": "| Require teammate approval | `on` |\n"}
 
 
 @pytest.fixture
@@ -38,7 +43,7 @@ def board(tmp_path):
             roots[name] = tmp_path / name
             (roots[name] / "docs" / "agents").mkdir(parents=True)
             (roots[name] / "docs" / "agents" / "project.md").write_text(
-                f"| Key | Value |\n|---|---|\n| Repo | `acme/{name}` |\n| Merge target branch | `{target}` |\n| Branch pattern | `feat/<prefix>-N-x` |\n"
+                f"| Key | Value |\n|---|---|\n| Repo | `acme/{name}` |\n| Merge target branch | `{target}` |\n| Branch pattern | `feat/<prefix>-N-x` |\n{EXTRA[name]}"
             )
             entry["repo"] = {"name": name, "repo": f"acme/{name}", "root": str(roots[name]), "projectId": f"p-{name}"}
         tickets[tid] = entry
@@ -123,3 +128,9 @@ def test_merged_check_lists_each_root_once(board, monkeypatch, capsys):
     assert e.value.code == 1
     assert seen == [roots["app"], roots["api"], BOARD]
     assert capsys.readouterr().out.splitlines()[:-1] == [f"merged ABC-{n} #{pr} at 2026-11-03T02:40:00Z" for n, pr in ((1, 7), (2, 7), (3, 7), (4, 8))]
+
+
+@pytest.mark.parametrize("tid, name, mode, rule", [("ABC-1", "app", "ci", None), ("ABC-2", "api", "agents", "on"), ("ABC-3", None, "agents", None)])
+def test_review_mode_and_teammate_rule_come_from_the_ticket_repo(board, tid, name, mode, rule):
+    rows = project_config.ticket_scope(json.loads(board[1].read_text())["tickets"][tid])[0]
+    assert (project_config.review_mode(rows), cos_review_check.rule_row(rows)) == (mode, rule)

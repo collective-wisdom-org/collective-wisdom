@@ -7,6 +7,7 @@
 ## Differs from the spec
 
 - `cos_brief.py` (`spec`, `pr`) and `cos_review_check.py --route` read no state, so they gained an optional `--ticket ID [--file STATE]`. The prose in `approvals.md` and `startup.md` and the `MERGE READY` text in `cos_child_read.py` pass `--ticket <PREFIX>-N`; `cos_restart.py` passes its ticket to the PR brief. These calls are not in the spec's table.
+- Code review added the ticket's repo to more readers than the spec's table: `cos_handoff.py` (PR repo, branch heads, review mode), `cos_child_read.py` (the `BUILD READY` branch check, with an optional `--file STATE`), `cos_review_check.py` (`Require teammate approval`), and `Review mode` in `cos_brief.py`, `cos_ready_check.py` and `cos_restart.py` (`project_config.review_mode(rows)`).
 - `merge_pr.py` also gained `cwd=None` on its `run()` helper, beside the `codeowners(run, root, rows)` change the spec names. Both default to today's behaviour.
 - `cos_review_check.py` reads one CODEOWNERS identity per distinct repo root, since owners differ by repo.
 - `cos_brief.py` still reads the migrations directory and `flag:` words from the board home; `project_config.migrations_dir()` takes no rows.

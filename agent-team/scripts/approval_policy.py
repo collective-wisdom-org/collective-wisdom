@@ -212,11 +212,14 @@ def cmd_auto(tid, kind, setting):
         if not isinstance(t, dict) or (t.get("stage") != "awaiting-build" and not queued):
             return 1, f"approval: ask {tid} (not in awaiting-build)"
         status = t.get("status")
-        if t.get("repo"):  # a ticket in another repo: the tolerance on that repo's merge target branch
-            run, board = project_config.ticket_scope(t)[1], setting
-            setting = lambda: board(run)  # noqa: E731
     except (SystemExit, AttributeError):
         return 2, "approval: cannot read the state file"
+    if t.get("repo"):  # a ticket in another repo: the tolerance on that repo's merge target branch
+        try:
+            run, board = project_config.ticket_scope(t)[1], setting
+        except SystemExit:
+            return 2, f"approval: cannot read the project.md of {tid}'s repo"
+        setting = lambda: board(run)  # noqa: E731
     return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid)
 
 

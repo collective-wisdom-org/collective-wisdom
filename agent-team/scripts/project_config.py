@@ -413,12 +413,12 @@ def target_ref():
 REVIEW_MODES = ("agents", "ci")
 
 
-def review_mode():
-    """`agents` or `ci` from the `Review mode` row. A missing or unset row reads as agents.
+def review_mode(rows=None):
+    """`agents` or `ci` from the `Review mode` row (of `rows` when given, else this repo's). A missing or unset row reads as agents.
 
     Any other value raises SystemExit, so a typo cannot quietly drop a review gate. Callers treat that as a failed read.
     """
-    v = value("Review mode")
+    v = value("Review mode", rows)
     if v is None:
         return "agents"
     if v.lower() not in REVIEW_MODES:

@@ -28,8 +28,8 @@ def run(monkeypatch, capsys, comments, files, lines=True, mode="agents", rollup=
           "statusCheckRollup": rollup or [], "comments": comments, "mergeable": "MERGEABLE"}
     monkeypatch.setattr(cos_brief, "gh_json", lambda *a: pr)
     monkeypatch.setattr(cos_brief, "own_login", lambda: "me")
-    monkeypatch.setattr(cos_brief, "cost_line", lambda b: "cost: unknown")
-    monkeypatch.setattr(cos_brief.project_config, "review_mode", lambda: mode)
+    monkeypatch.setattr(cos_brief, "cost_line", lambda b, rows=None: "cost: unknown")
+    monkeypatch.setattr(cos_brief.project_config, "review_mode", lambda rows=None: mode)
     monkeypatch.setattr(cos_brief.project_config, "target_branch", lambda: "main")
     monkeypatch.setattr(ci_review, "read", lambda n, run: ("bot", ci or {"fixed": 0, "answered": 0, "unresolved": []}))
     cos_brief.cmd_pr(type("A", (), {"number": 7, "head": None, "lines": lines})())

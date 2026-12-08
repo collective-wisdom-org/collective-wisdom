@@ -87,10 +87,11 @@ def one_line(s):
 def pr_line(n, tid, path):
     """`PR #N, head <sha>. On the PR: ...` from what `cos_brief.py pr N` prints."""
     out = io.StringIO()
+    args = argparse.Namespace(number=n, head=None, ticket=tid, file=path)
     try:
-        mode = project_config.review_mode()
+        mode = project_config.review_mode(cos_brief.ticket_repo(args)[1])
         with redirect_stdout(out):
-            cos_brief.cmd_pr(argparse.Namespace(number=n, head=None, ticket=tid, file=path))
+            cos_brief.cmd_pr(args)
     except (SystemExit, Exception):
         raise Cannot(f"read PR #{n}")
     facts = dict(x.split(": ", 1) for x in out.getvalue().splitlines() if ": " in x)
