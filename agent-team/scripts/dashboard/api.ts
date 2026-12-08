@@ -62,6 +62,13 @@ function ticketRepo(x: unknown): { name: string; repo: string } | null {
   return { name: x.name, repo: x.repo }
 }
 
+/** A state ticket's `pr` when the board home `slug` can be read for it. A ticket in another repo gives undefined, so its card never shows the text or CI of the board home PR with the same number. */
+export function homePr(ticket: unknown, slug: string | undefined): unknown {
+  if (!isObj(ticket)) return undefined
+  const own = ticketRepo(ticket.repo)
+  return own && own.repo.toLowerCase() !== slug?.toLowerCase() ? undefined : ticket.pr
+}
+
 export function repoUrlFromProject(markdown: string): Repo | null {
   const m = markdown.match(/^\|\s*Repo\b[^|]*\|[^|]*<(https?:\/\/[^>\s]+)>/m)
   if (!m) return null

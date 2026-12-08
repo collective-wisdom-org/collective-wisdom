@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { createTrackerLists } from './lists.ts'
 import { parseMerged } from './merged.ts'
 import { idForNumber, jiraKeysFromProject, retiredFromProject } from './titles.ts'
-import { buildApi, cleanTeamSnapshot, ledgerSessions, teamSessions, parseWorktrees, repoUrlFromProject, trackerLinksFromProject } from './api.ts'
+import { buildApi, cleanTeamSnapshot, homePr, ledgerSessions, teamSessions, parseWorktrees, repoUrlFromProject, trackerLinksFromProject } from './api.ts'
 import { applyEvent, cursorSnapshot, emptyState } from '../../../mods/agent-gantt/hooks/cursor.ts'
 
 const NOW = 1_800_000_000_000
@@ -45,6 +45,15 @@ test('a ticket with a valid repo gets its repo name and its own repo PR link; an
     assert.equal(r.repo, want, name)
     assert.equal(r.prUrl, pr, name)
   }
+})
+
+test('only a ticket of the board home repo has its PR read there', () => {
+  const cases: [string, unknown, number | undefined][] = [
+    ['other repo', { name: 'api', repo: 'o/api' }, undefined],
+    ['same repo, other case', { name: 'r', repo: 'O/R' }, 7],
+    ['no repo', undefined, 7],
+  ]
+  for (const [name, repo, want] of cases) assert.equal(homePr({ pr: 7, repo }, 'o/r'), want, name)
 })
 
 test('whitelist: free text and relay never reach the api', () => {

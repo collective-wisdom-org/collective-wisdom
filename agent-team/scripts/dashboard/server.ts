@@ -5,7 +5,7 @@ import { lstatSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkS
 import { execFile, spawn } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildApi, cleanThreadId, ledgerSessions, parseWorktrees, repoUrlFromProject, teamSessions, trackerLinksFromProject } from './api.ts'
+import { buildApi, cleanThreadId, homePr, ledgerSessions, parseWorktrees, repoUrlFromProject, teamSessions, trackerLinksFromProject } from './api.ts'
 import type { TrackerLinks, Worktree } from './api.ts'
 import { createTitles, ghRunner, headsFromProject, jiraKeysFromProject, prefixFromProject, retiredFromProject, slugFromUrl } from './titles.ts'
 import type { Retired } from './titles.ts'
@@ -572,7 +572,8 @@ export async function startServer(opts: { root: string; port: number; scheme?: (
     if (typeof tickets === 'object' && tickets !== null && !Array.isArray(tickets)) {
       trackerTitles.want(Object.keys(tickets), titleCfg)
       for (const [id, t] of Object.entries(tickets)) {
-        const { stage, specPath, specSha, pr } = (t ?? {}) as Record<string, unknown>
+        const { stage, specPath, specSha } = (t ?? {}) as Record<string, unknown>
+        const pr = homePr(t, mergedCfg?.slug)
         if (typeof stage === 'string' && DETAIL_STAGES.includes(stage)) wants.push({ id, stage, specPath, specSha, pr })
         if (!mergedPrs.has(`${id}#${pr}`)) ciWants.push({ id, pr })
       }
