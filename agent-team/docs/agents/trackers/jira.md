@@ -84,7 +84,8 @@ Read `labels`, `issuetype.subtask` (the `subtask` flag) and `parent` (its key) w
 - **Set-state rule.** `transitions` (`listJiraIssueTransitions` / `jira_get_transitions` / v1 `getTransitionsForJiraIssue`), pick the transition whose target status equals the mapped name of the ticket's own key (from `jira-map`), apply it with `transition` (`transitionJiraIssue` / `jira_transition_issue`). Match on the target status, never on the transition's name: a transition's name can differ from its target (on v1 two transitions with the Done name led to different statuses, `Ready For review` and Done). If none matches, stop and report the transitions you saw. Never pick the nearest one.
 - **Priority.** Priority names are the site's own, not fixed. Map each of Urgent, High, Medium and Low to the site's name when it is known from a ticket's `priority.name` or the project's priority list; Lowest is unused. When the site's name for a level is unknown, stop and report; never guess a name. On the v1 run's site they looked like `Medium - P3` and `High - P2`; the names for Urgent and Low were never seen. A create with `{"name": "Medium"}` was refused as invalid. That has two possible causes: the name `Medium`, or the Task create form listing no priority field. A create with the site's own name (`Medium - P3`) was not tried. Set priority with `set-priority` after the create.
 - **Labels.** `agent`, `agent-skip`, area and type are Jira labels, not issue types.
-- **Parent.** The Epic or parent field, set with `edit` (`editJiraIssue` / `jira_update_issue`). On v1 `parent` also works in `additional_fields` at create; `set-parent` through `editJiraIssue` was not run.
+- **Parent.** An epic is the parent of stories (and tasks and bugs), a story the parent of subtasks, and a subtask never gets an epic. An epic's children get the `parent` field, set with `edit` (`editJiraIssue` / `jira_update_issue`). A subtask's `parent` is its story, set at creation (`create-ticket`). Never edit `issuetype` to Subtask: Jira refuses it from the API and the MCP. Create a new Subtask, or tell the user to bulk Move the existing ticket in the Jira UI. On v1 `parent` also works in `additional_fields` at create; `set-parent` through `editJiraIssue` was not run.
+- **Containers.** A story with subtasks is a container like an epic: not ranked, not started, not counted in the Backlog. Its subtasks are ordinary tickets, one branch and one PR each. `project-manager` § Hygiene pass step 4 reports a story whose subtasks are all done; the user moves the story.
 - **Blocked-by.** The `Blocks` link type. Which argument carries the blocker depends on the server: on `mcp-atlassian` the blocker is the outward issue and the blocked ticket the inward issue; on v1 it is the reverse, the blocker is the inward issue and the blocked ticket the outward issue (both read back from `issuelinks`, `jira-reference.md`). Rovo is unproven: read `issuelinks` back in the first Rovo run. On v1 the blocked ticket's `issuelinks` holds an `inwardIssue` entry of type `Blocks` for each blocker.
 - **Duplicates.** Canceled plus a comment.
 - **JQL.** Always start with `project in (<keys>)`, or `project = <key>` for one key. Quote values with spaces. A state filter is one `(project = K AND status = "<K's name>")` clause per key joined by `OR`, since one name can mean different states in two projects. Wrap the joined clauses in one more pair of parentheses before `AND`ing other filters: `project in (ABC, DEF) AND ((project = ABC AND status = "X") OR (project = DEF AND status = "Y")) AND <other filters>`.
@@ -105,11 +106,13 @@ Read `labels`, `issuetype.subtask` (the `subtask` flag) and `parent` (its key) w
 - parent: `parent = KEY`
 - changed since: `updated >= "yyyy-MM-dd HH:mm"`
 
+Never filter on `issuetype`: subtasks are listed, ranked and counted like any ticket. Add `parent` to the fields when relations matter. Subtasks use the project's mapped statuses; a Subtask workflow with other status names is not listed (like a Blocked status).
+
 All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for several keys, `((project = ABC AND status in (...)) OR (project = DEF AND status in (...)))`.
 
 ### `get-ticket`
 
-`get` (`getJiraIssue` / `jira_get_issue`) with the key and a field list (`fields` on `jira_get_issue` and v1); for relations include `issuelinks` and `parent`, and `labels` and `issuetype` for the repo mapping. On v1 `parent` is an object with its `key`, summary and status, and descriptions come back as Markdown.
+`get` (`getJiraIssue` / `jira_get_issue`) with the key and a field list (`fields` on `jira_get_issue` and v1); for relations include `issuelinks` and `parent`; add `issuetype` when the type matters (placement, the done-story check, the repo mapping), and `labels` for the repo mapping. On v1 `parent` is an object with its `key`, summary and status, and descriptions come back as Markdown.
 
 ### `read-comments`
 
@@ -117,7 +120,7 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `create-ticket`
 
-`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_get_project_issue_types` then `jira_get_create_fields` / v1 `getJiraProjectIssueTypesMetadata` then `getJiraIssueTypeMetaWithFields`) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`; `labels`, `priority` and `parent` go in `additional_fields`. v1 `createJiraIssue` takes `projectKey`, `issueTypeName`, `summary` and `description`; `labels` and `parent` go in `additional_fields` (`{"labels": ["x"], "parent": {"key": "ABC-1"}}` worked). A `priority` of `{"name": "Medium"}` in `additional_fields` was refused on v1. Two causes are possible: the name `Medium`, or that site's Task create form listing no priority field. A create with the site's own name (`Medium - P3`) was not run. Set the priority with `set-priority` after the create. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog. On v1 a new Task and a new Epic landed in `Consideration` (that project's Backlog status, its first To Do category status); a create in another initial status was not run, and v1's optional create-time `transition` (`{"id": "<id>"}`) is untested.
+`field meta` (`getJiraIssueTypeMetaWithFields` / `jira_get_project_issue_types` then `jira_get_create_fields` / v1 `getJiraProjectIssueTypesMetadata` then `getJiraIssueTypeMetaWithFields`) once for the fields, then `create` (`createJiraIssue` / `jira_create_issue`) with `summary`, `description`, an issue type, `labels`, `priority` and `parent` as set. The issue type is the project's Story (or Task) type by default, Epic for an `Epic:` ticket, and the Subtask type (from `field meta`, the type with `subtask: true`) for a child of a story, with `parent` set to the story's key in the same `create` call. Only a story (not an epic or subtask) can be a Subtask's parent. `jira_create_issue` takes `project_key`, `summary`, `issue_type` and `description`; `labels`, `priority` and `parent` go in `additional_fields`. v1 `createJiraIssue` takes `projectKey`, `issueTypeName`, `summary` and `description`; `labels` and `parent` go in `additional_fields` (`{"labels": ["x"], "parent": {"key": "ABC-1"}}` worked). A `priority` of `{"name": "Medium"}` in `additional_fields` was refused on v1. Two causes are possible: the name `Medium`, or that site's Task create form listing no priority field. A create with the site's own name (`Medium - P3`) was not run. Set the priority with `set-priority` after the create. The project is the home key unless the user names another listed key. A new ticket lands in the workflow's initial status; if that is not that key's Backlog status, run `set-state` Backlog. On v1 a new Task and a new Epic landed in `Consideration` (that project's Backlog status, its first To Do category status); a create in another initial status was not run, and v1's optional create-time `transition` (`{"id": "<id>"}`) is untested.
 
 ### `edit-description`
 
@@ -145,11 +148,11 @@ The same, removing one name (on `jira_update_issue` and v1, the current list min
 
 ### `set-parent`
 
-`edit` (`editJiraIssue` / `jira_update_issue`) with the `parent` field set to the epic's key. On `mcp-atlassian` Server or Data Center use `jira_link_to_epic`.
+`edit` (`editJiraIssue` / `jira_update_issue`) with the `parent` field set to the epic's key, only to an epic. On `mcp-atlassian` Server or Data Center use `jira_link_to_epic`. Placing a ticket under a story is not `set-parent`: see **Parent**.
 
 ### `list-children`
 
-`search` (`searchJiraIssuesUsingJql` / `jira_search`) with `parent = KEY` (proven on v1), paging as in `list-tickets`; ask for `key` only when existence is all that matters.
+`search` (`searchJiraIssuesUsingJql` / `jira_search`) with `parent = KEY` (proven on v1), paging as in `list-tickets`; ask for `key` only when existence is all that matters. It returns an epic's children and a story's subtasks alike.
 
 ### `set-blocked-by`
 

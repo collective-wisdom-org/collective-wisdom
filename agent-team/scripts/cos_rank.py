@@ -172,10 +172,13 @@ def dry_line(a):
 
 
 def parent_id(t):
-    """The id of the ticket's parent as the adapter gives it (a string, or an object with id, key or number), or None."""
+    """The id of the ticket's parent as the adapter gives it (a string, or an object with key, id or number), or None.
+    A `parent` object may carry `key` (Jira, whose `id` is a number); Jira's REST shape holds it under `fields`."""
     p = t.get("parent", t.get("parentId"))
+    if p is None and isinstance(t.get("fields"), dict):
+        p = t["fields"].get("parent")
     if isinstance(p, dict):
-        p = p.get("id") or p.get("key") or p.get("number")
+        p = p.get("key") or p.get("id") or p.get("number")
     if type(p) is int:
         p = project_config.ticket_id(p)
     return p if isinstance(p, str) and p else None

@@ -239,3 +239,34 @@ def test_ticket_of_keeps_another_jira_key(tmp_path, monkeypatch, pr, want):
     md.write_text(FIXTURE + "| Tracker | `jira` |\n| Jira project key | `ABC, DEF` |\n")
     monkeypatch.setenv("PROJECT_MD", str(md))
     assert pm_hygiene.ticket_of(pr) == want
+
+
+JIRA_MD = "| Tracker | `jira` |\n| Jira project key | `ABC` |\n" + "".join(
+    f"| Jira status: {s} | `{n}` |\n"
+    for s, n in zip(("Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled"), ("Backlog", "To Do", "Doing", "Review", "Done", "Dropped"))
+)
+
+
+def jira(status, *, fields=True, priority=None, labels=("bug",)):
+    """A Jira ticket: top-level `status` (a name), or Rovo's `fields` with an object status, priority and labels."""
+    if not fields:
+        return {"key": "ABC-1", "status": status, "labels": list(labels)}
+    return {"key": "ABC-1", "fields": {"status": {"name": status}, "priority": priority, "labels": list(labels)}}
+
+
+@pytest.mark.parametrize("t, want", [
+    # a finished status maps back to Done or Canceled, so no fill line; a status with no team state is not active
+    (jira("Done", fields=False), []),
+    (jira("Done"), []),
+    (jira("Dropped"), []),
+    (jira("Blocked"), []),
+    # an active status is filled; Jira's own priority and labels count
+    (jira("To Do", priority={"name": "High"}), []),
+    (jira("To Do"), ["ABC-1 fill: priority"]),
+    (jira("Review", priority={"name": "No priority"}), ["ABC-1 fill: priority"]),
+])
+def test_fill_reads_jira_status_priority_and_labels(tmp_path, monkeypatch, t, want):
+    md = tmp_path / "project.md"
+    md.write_text(FIXTURE + JIRA_MD)
+    monkeypatch.setenv("PROJECT_MD", str(md))
+    assert pm_hygiene.fill({"tickets": {}, "pm": {}}, json.dumps([t])) == want
