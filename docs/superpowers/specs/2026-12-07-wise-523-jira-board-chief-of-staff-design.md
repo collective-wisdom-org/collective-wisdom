@@ -1,6 +1,7 @@
 # WISE-523: Scope a Chief of Staff to a Jira board and start children in each ticket's repo
 
-**Status:** Draft
+**Status:** Shipped
+**Shipped:** in PR #528, with differences: [as-built](../as-built/2026-12-07-wise-523-jira-board-chief-of-staff.md)
 **Ticket:** [#523](https://github.com/collective-wisdom-org/collective-wisdom/issues/523)
 **Related:** [#522](https://github.com/collective-wisdom-org/collective-wisdom/issues/522) (ticket to repo mapping, shipped), [#524](https://github.com/collective-wisdom-org/collective-wisdom/issues/524) (subtasks, shipped), [#521](https://github.com/collective-wisdom-org/collective-wisdom/issues/521) (v1 Atlassian server, shipped)
 
