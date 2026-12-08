@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import ci_review
 import project_config
 from app_root import root as board_root
 
@@ -30,7 +31,7 @@ BOARD = board_root()
 # ticket, its repo name (None: no `repo` in state), that repo's merge target; the board home has no `Merge target branch` row, so `main`
 TICKETS = [("ABC-1", "app", "develop"), ("ABC-2", "api", "trunk"), ("ABC-3", None, "main")]
 # the rows the board home has none of: app reviews in ci mode, api needs a teammate's approval
-EXTRA = {"app": "| Review mode | `ci` |\n", "api": "| Require teammate approval | `on` |\n"}
+EXTRA = {"app": "| Review mode | `ci` |\n| CI review bot login | `app-bot[bot]` |\n", "api": "| Require teammate approval | `on` |\n"}
 
 
 @pytest.fixture
@@ -130,7 +131,18 @@ def test_merged_check_lists_each_root_once(board, monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines()[:-1] == [f"merged ABC-{n} #{pr} at 2026-11-03T02:40:00Z" for n, pr in ((1, 7), (2, 7), (3, 7), (4, 8))]
 
 
-@pytest.mark.parametrize("tid, name, mode, rule", [("ABC-1", "app", "ci", None), ("ABC-2", "api", "agents", "on"), ("ABC-3", None, "agents", None)])
-def test_review_mode_and_teammate_rule_come_from_the_ticket_repo(board, tid, name, mode, rule):
+@pytest.mark.parametrize(
+    "tid, name, mode, rule, bot",
+    [("ABC-1", "app", "ci", None, "app-bot"), ("ABC-2", "api", "agents", "on", None), ("ABC-3", None, "agents", None, None)],
+)
+def test_review_mode_and_teammate_rule_come_from_the_ticket_repo(board, tid, name, mode, rule, bot):
     rows = project_config.ticket_scope(json.loads(board[1].read_text())["tickets"][tid])[0]
     assert (project_config.review_mode(rows), cos_review_check.rule_row(rows)) == (mode, rule)
+    if bot:  # the ci review path reads the ticket's rows: its bot, and its repo's threads
+        calls = []
+        assert ci_review.setup(rows) == bot
+        ci_review.fetch(7, lambda *a: calls.append(a) or '{"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": false}, "nodes": []}}}}}', rows=rows)
+        assert "owner=acme" in calls[0] and f"name={name}" in calls[0]
+    else:
+        with pytest.raises(ci_review.CiError):
+            ci_review.setup(rows)

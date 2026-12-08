@@ -31,7 +31,7 @@ def run(monkeypatch, capsys, comments, files, lines=True, mode="agents", rollup=
     monkeypatch.setattr(cos_brief, "cost_line", lambda b, rows=None: "cost: unknown")
     monkeypatch.setattr(cos_brief.project_config, "review_mode", lambda rows=None: mode)
     monkeypatch.setattr(cos_brief.project_config, "target_branch", lambda: "main")
-    monkeypatch.setattr(ci_review, "read", lambda n, run: ("bot", ci or {"fixed": 0, "answered": 0, "unresolved": []}))
+    monkeypatch.setattr(ci_review, "read", lambda n, run, rows=None: ("bot", ci or {"fixed": 0, "answered": 0, "unresolved": []}))
     cos_brief.cmd_pr(type("A", (), {"number": 7, "head": None, "lines": lines})())
     return capsys.readouterr().out.splitlines()
 

@@ -214,8 +214,8 @@ def main(argv=None):
             fail(str(e))
         if mode == "ci":
             try:
-                bot = ci_review.setup()
-                threads = pr.get("reviewThreads") if args.pr else ci_review.fetch(info["pr"], lambda *a: cos_brief.gh(*a))
+                bot = ci_review.setup(rows)
+                threads = pr.get("reviewThreads") if args.pr else ci_review.fetch(info["pr"], lambda *a: cos_brief.gh(*a), rows=rows)
                 ci = (bot, ci_review.classify(threads, bot))
             except ci_review.CiError as e:
                 fail(f"cannot read PR #{info['pr']}: {e}")

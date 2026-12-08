@@ -431,9 +431,9 @@ def bot_name(login):
     return re.sub(r"\[bot\]$", "", login.strip(), flags=re.I).lower()
 
 
-def ci_bot():
-    """The `CI review bot login` row as bot_name() gives it, or None when unset."""
-    v = value("CI review bot login")
+def ci_bot(rows=None):
+    """The `CI review bot login` row (of `rows` when given, else this repo's) as bot_name() gives it, or None when unset."""
+    v = value("CI review bot login", rows)
     return (bot_name(v) or None) if v else None
 
 

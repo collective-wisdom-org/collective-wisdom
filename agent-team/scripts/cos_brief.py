@@ -434,13 +434,13 @@ def cost_line(branch, rows=None):
     return "cost: unknown"
 
 
-def ci_lines(n, oid, rollup, lines=None):
+def ci_lines(n, oid, rollup, lines=None, rows=None):
     """The `ci:` and `ci-review:` lines that stand in for the two review lines in ci mode.
 
     `lines`, a list, gets the `reviews:` text for --lines.
     """
     try:
-        bot, result = ci_review.read(n, lambda *a: gh(*a))
+        bot, result = ci_review.read(n, lambda *a: gh(*a), rows)
     except (ci_review.CiError, ReadError) as e:
         die(f"cannot read CI review of PR #{n}: {e}")
     green = checks_green(rollup)
@@ -491,7 +491,7 @@ def cmd_pr(args):
         f"url: {pr.get('url', '')}",
         f"head: {head}",
         check_summary(pr.get("statusCheckRollup")),
-        *(ci_lines(n, oid, pr.get("statusCheckRollup"), ci_text) if mode == "ci" else [
+        *(ci_lines(n, oid, pr.get("statusCheckRollup"), ci_text, rows) if mode == "ci" else [
             review_line("code review", "## Code review", comments),
             review_line("security review", "## Security review", comments),
         ]),
