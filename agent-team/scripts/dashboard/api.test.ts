@@ -29,6 +29,22 @@ test('a build row links its open PR until state has pr, and state wins', () => {
   for (const [name, extra, openPrs, want] of cases) assert.equal(firstRow({ state: stateOf('CW-1', extra), openPrs }).prUrl, want, name)
 })
 
+test('a ticket with a valid repo gets its repo name and its own repo PR link; any other repo value changes nothing', () => {
+  const cases: [string, unknown, string | undefined, string | undefined][] = [
+    ['valid', { name: 'api', repo: 'o/api', root: '/x', projectId: 'p' }, 'api', 'https://github.com/o/api/pull/7'],
+    ['absent', undefined, undefined, 'https://github.com/o/r/pull/7'],
+    ['not an object', 'o/api', undefined, 'https://github.com/o/r/pull/7'],
+    ['no name', { repo: 'o/api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['bad repo', { name: 'api', repo: 'api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['hostile repo', { name: 'api', repo: 'o/api/../../x?y' }, undefined, 'https://github.com/o/r/pull/7'],
+  ]
+  for (const [name, repo, want, pr] of cases) {
+    const r = firstRow({ state: stateOf('CW-1', { pr: 7, ...(repo === undefined ? {} : { repo }) }) })
+    assert.equal(r.repo, want, name)
+    assert.equal(r.prUrl, pr, name)
+  }
+})
+
 test('whitelist: free text and relay never reach the api', () => {
   const state = stateOf('CW-1', { pendingRelay: 'my words', note: 'free text' })
   const json = JSON.stringify(build({ state }))

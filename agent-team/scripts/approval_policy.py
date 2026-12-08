@@ -9,7 +9,8 @@ Usage:
     ~/.collective-wisdom/scripts/approval_policy.py paths <file>...        any: which of a spec's `Builds` files sit on the approval or hands path
 
 The setting is read from project.md as committed on refs/remotes/origin/<merge target branch> (project_config.approval_setting); the level is never read
-from a working tree, and the merge target branch is read from the root checkout. A missing row, an unknown value or a failed read is `strict`. The rule:
+from a working tree, and the merge target branch is read from the root checkout. `auto` reads a ticket that has a `repo` in state in that repo
+(project_config.ticket_scope); `check` runs in a child's own repo already. A missing row, an unknown value or a failed read is `strict`. The rule:
 
     strict      asks for everything
     balanced    auto for Low
@@ -211,6 +212,9 @@ def cmd_auto(tid, kind, setting):
         if not isinstance(t, dict) or (t.get("stage") != "awaiting-build" and not queued):
             return 1, f"approval: ask {tid} (not in awaiting-build)"
         status = t.get("status")
+        if t.get("repo"):  # a ticket in another repo: the tolerance on that repo's merge target branch
+            run, board = project_config.ticket_scope(t)[1], setting
+            setting = lambda: board(run)  # noqa: E731
     except (SystemExit, AttributeError):
         return 2, "approval: cannot read the state file"
     return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid)

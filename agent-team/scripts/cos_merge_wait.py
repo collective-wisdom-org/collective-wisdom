@@ -14,6 +14,7 @@ The last line printed and the exit code:
     merge-wait: <T> #PR still open after Nm  (exit 1) the time ran out
     merge-wait: cannot <what>              (exit 2) a bad ticket id, no such ticket at the start, no integer pr,
                                            unreadable state, or 5 GitHub reads in a row that failed or gave bad JSON
+A ticket with a `repo` in state is read in that repo: gh.sh runs in its root checkout (project_config.ticket_scope).
 The sweep's merged check (cos_merged_check.py --apply) stays the only writer of the `merged` op.
 --next (without it the output is the last line alone): print `next: <instruction>` after it, from the table NEXT below, for every line it can
 print. After `merged`, `closed` and `still open` the text names the tick to run, with the child's thread id read from state when the ticket is
@@ -33,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 from app_root import root  # noqa: E402
 import cos_state  # noqa: E402
+import project_config  # noqa: E402
 
 MAX_FAILS = 5
 GH = Path(__file__).absolute().parent / "gh.sh"
@@ -75,10 +77,10 @@ def gh_state(raw):
     return state if isinstance(state, str) else None
 
 
-def run_gh(pr):
-    """gh's stdout, or None when it failed or timed out."""
+def run_gh(pr, cwd=None):
+    """gh's stdout, or None when it failed or timed out. cwd is the root checkout of the ticket's repo; the default is this repo's."""
     try:
-        p = subprocess.run([str(GH), "pr", "view", str(pr), "--json", "state"], capture_output=True, text=True, timeout=20, cwd=root())
+        p = subprocess.run([str(GH), "pr", "view", str(pr), "--json", "state"], capture_output=True, text=True, timeout=20, cwd=cwd or root())
     except (OSError, subprocess.SubprocessError):
         return None
     return p.stdout if p.returncode == 0 else None
@@ -94,7 +96,11 @@ def wait(tid, read, every, limit, gh=run_gh, clock=time.monotonic, sleep=time.sl
         done = decide(tid, ticket, None)
         if done:
             return done
-        state = gh_state(gh(ticket["pr"]) or "")
+        try:
+            rows, _, where = project_config.ticket_scope(ticket)
+        except SystemExit:
+            raise Cannot("read the ticket's repo")
+        state = gh_state((gh(ticket["pr"]) if rows is None else gh(ticket["pr"], cwd=where)) or "")
         fails = 0 if state else fails + 1
         if fails >= MAX_FAILS:
             raise Cannot(f"read the PR from GitHub {MAX_FAILS} times in a row")

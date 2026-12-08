@@ -4,7 +4,7 @@ Read this for a state edit that SKILL.md § State file doesn't cover, or an `unk
 
 ## State file example
 
-In `cos_state.py`'s docstring. Top-level keys, no others (never `policy`, `settings`, `rules` or the like): `paused`, `chiefThreadId`, `chiefSessionId`, `chiefProvider`, `takeoverContext`, `skillCommit`, `ganttPluginVersion`, `reset`, `takeover`, `lastResetAt`, `lastRelayAt`, `rateLimitedAt`, `wakeTaskId`, `wakeAt`, `merged`, `tickets`, `observed`, `pm`, `noHands`. A ticket holds only the keys the example shows plus `heldApproval`, `changesRelayed`, `conflictHead` and `noApproval`.
+In `cos_state.py`'s docstring. Top-level keys, no others (never `policy`, `settings`, `rules` or the like): `paused`, `chiefThreadId`, `chiefSessionId`, `chiefProvider`, `takeoverContext`, `skillCommit`, `ganttPluginVersion`, `reset`, `takeover`, `lastResetAt`, `lastRelayAt`, `rateLimitedAt`, `wakeTaskId`, `wakeAt`, `merged`, `tickets`, `observed`, `pm`, `noHands`. A ticket holds only the keys the example shows plus `heldApproval`, `changesRelayed`, `conflictHead`, `noApproval` and `repo`.
 
 ## Notes file
 
@@ -25,6 +25,7 @@ In `cos_state.py`'s docstring. Top-level keys, no others (never `policy`, `setti
 - **`heldApproval`**: `{"head", "itemId"}`, set on the user's `approve N` in `awaiting-review`. A reminder only, never the proof: `cos_approve_pr.py` still finds the user's own `approve N` after `lastSeenAt`.
 - **`title`**: required by `start`; a `set` may fill it (the script cleans it, 200 characters).
 - **`parentThreadId`**: the thread whose `delegate_task` started the current child, set at start and at a continuation start (send-or-queue.md § Send or queue). A ticket without it stays so: the sweep lists it for a full read, and it gets no continuation.
+- **`repo`**: `{"name", "repo", "root", "projectId"}`, board mode only, the `state:` line of `cos_board.py resolve`, saved by the `start` op. Absent means the board home. Every `delegate_task` for the ticket passes `target.projectId` from it.
 - **`provider`**: the child's `thread.providerInstanceId` from the last `child-read` or idle check that returned one, saved with `set` when it differs; a failed read saves nothing.
 - **`chiefThreadId`**: written by "start the team" and resume mode, never by a reset.
 - **`chiefProvider`**: `{"threadId", "provider"}`, saved with a `top` op by startup.md step 3 and resume mode. Plain strings only: `cos_tick.py` stops the plan on an unsafe one.

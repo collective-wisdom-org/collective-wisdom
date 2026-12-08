@@ -10,4 +10,4 @@ python3 ~/.collective-wisdom/scripts/cos_restart.py <PREFIX>-N --run <recentRuns
 
 `--marker` means the child read reported a marker. Write the two judgement lines yourself, one line each: `--step`, the last step the child finished (from its last assistant message), and `--missing`, the next step (e.g. "run the security review on head <sha>, post it on the PR, then MERGE READY"; in `spec`, the rest of commit, push, `BUILD READY`; in `build` with no PR, the rest of the plan). In `spec`, pass `--spec` when the child's last message gave a spec path. A first stall restarts the child once per stage; a second blocks it.
 
-Do what each `next:` line says. Exit 2 (`restart: cannot <what>`) has no `next:`: fix the call, or tell the user under Needs you.
+Do what each `next:` line says; a restart that starts a continuation child passes the ticket's `repo` `target.projectId` (continuation.md). Exit 2 (`restart: cannot <what>`) has no `next:`: fix the call, or tell the user under Needs you.

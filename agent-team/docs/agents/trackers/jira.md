@@ -76,7 +76,7 @@ Read `labels`, `issuetype.subtask` (the `subtask` flag) and `parent` (its key) w
 - **Resolve.** Pipe the ticket as JSON on stdin, never through the shell: `{"key": "ABC-7", "labels": [...], "subtask": true, "parent": {"key": "ABC-1", "labels": [...]}}` to `python3 ~/.collective-wisdom/scripts/project_config.py ticket-repo`. It prints `<name><TAB><owner/repo>`, or `this-repo` when there are no repo rows. It exits 2 with a `repo: <KEY> ...` line when the ticket is blocked.
 - **Facts.** `python3 ~/.collective-wisdom/scripts/project_config.py repo-facts <root> <owner/repo> <KEY>` reads the target repo's `docs/agents/project.md` at its root checkout and prints a `key<TAB>value` line for each of `repo`, `target`, `branch_head`, `test`, `lint` and `approval` (`lint` is empty when unset). It exits 2 with a `BLOCKED: ...` line, naming the repo and the ticket, when that file is missing or unreadable, its `Repo` row is unset or names another repo, or its `Test` row is unset. An unset `Merge target branch` is `main`, an unset `Branch pattern` is `feat/` and an unset `Approval risk tolerance` is `strict`.
 - **From the target repo.** `Repo`, `Merge target branch`, `Branch pattern`, `Test`, `Lint`, `Approval risk tolerance` (as committed on that repo's `origin/<target>`) and the Repo invariants section. Ticket ids, the tracker and the Jira rows always come from the board; the target repo's own `Tracker`, prefix and Jira rows are ignored for a board ticket.
-- **Not here.** Finding the root checkout from the repo name and starting children there is WISE-523.
+- **Starting children.** A board's Chief of Staff finds the root checkout and T3 project from the repo name and starts each child there: `chief-of-staff/readiness.md` § Board mode.
 
 ## Conventions
 

@@ -15,6 +15,8 @@ like `refs/heads/a/refs/heads/<branch>` are skipped) at the same sha as the work
 Exit 0 safe, 1 unsafe, 2 could not run (one "cos_worktree_check: <what>" line: bad ticket, no state
 file, no such ticket, git failed). Read only: no fetch, and --no-optional-locks keeps `status`
 from refreshing the index. Branch and sha print only after a pattern check.
+--root defaults to the root checkout of the ticket's repo when the ticket has a `repo` in state (project_config.ticket_scope), else this
+repo's. A ticket in another repo takes its branch heads from that repo's `Branch pattern`; the ticket prefix is this repo's (the board's).
 """
 
 import argparse
@@ -86,7 +88,7 @@ def main(argv=None):
     ap.add_argument("ticket")
     ap.add_argument("worktree")
     ap.add_argument("--file", type=Path, default=ROOT / ".agent-team" / "state.json")
-    ap.add_argument("--root", type=Path, default=ROOT)
+    ap.add_argument("--root", type=Path)
     args = ap.parse_args(argv)
     tid = args.ticket
     if not project_config.ticket_re(anchored=True).fullmatch(tid):
@@ -101,11 +103,16 @@ def main(argv=None):
         fail(f"no such ticket {tid}")
     except (OSError, UnicodeDecodeError, ValueError, TypeError):
         fail("unreadable state file")
+    try:
+        rows, _, where = project_config.ticket_scope(info)
+    except SystemExit:
+        fail("unreadable repo config")
+    pattern = cos_handoff.branch_re(tid) if rows is None else re.compile(f"{project_config.branch_heads_re(rows)}{re.escape(tid.lower())}-[a-z0-9-]+")
     branch = info.get("branch")
-    if not (isinstance(branch, str) and cos_handoff.branch_re(tid).fullmatch(branch)):
+    if not (isinstance(branch, str) and pattern.fullmatch(branch)):
         print(f"unsafe {tid}: no branch in state")
         return 1
-    reason, sha = check(branch, args.worktree, args.root)
+    reason, sha = check(branch, args.worktree, args.root or where)
     if reason:
         print(f"unsafe {tid}: {reason}")
         return 1

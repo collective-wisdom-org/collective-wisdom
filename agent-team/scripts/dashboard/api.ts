@@ -14,7 +14,7 @@ export type Session = { sessionId: string; cwd: string; updatedAt: number; stale
 export type TeamRole = 'ranking' | 'hygiene'
 type TeamState = 'running' | 'idle' | 'paused'
 type PmRow = { sessionId: string; role: TeamRole; state: 'running' | 'finished'; threadLink?: string; gantt: Session[] }
-type StatusRow = { id: string; ref?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
+type StatusRow = { id: string; ref?: string; repo?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
 export type Worktree = { path: string; branch: string }
 export type Api = {
   generatedAt: number
@@ -53,6 +53,13 @@ const numOrNull = (x: unknown): number | null => (typeof x === 'number' && Numbe
 
 function trackerIsGithub(markdown: string): boolean {
   return firstTicked(rowValue(markdown, 'Tracker'))?.toLowerCase() === 'github'
+}
+
+const TICKET_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+/** A state ticket's `repo` (written by a board's Chief of Staff): its display name and `<owner>/<repo>`. Anything else, including an absent key, gives null. */
+function ticketRepo(x: unknown): { name: string; repo: string } | null {
+  if (!isObj(x) || typeof x.name !== 'string' || !x.name || x.name.length > NAME_MAX || typeof x.repo !== 'string' || !TICKET_REPO.test(x.repo)) return null
+  return { name: x.name, repo: x.repo }
 }
 
 export function repoUrlFromProject(markdown: string): Repo | null {
@@ -290,10 +297,14 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
       // State `pr` (set at MERGE READY) wins; before that the open PR found by its branch gives the link.
       const openPr = Object.hasOwn(openPrs, r.id) ? openPrs[r.id] : undefined
       const prNum = typeof t.pr === 'number' && Number.isInteger(t.pr) ? t.pr : Number.isInteger(openPr) && openPr! > 0 ? openPr : undefined
-      if (repo && prNum !== undefined) out.prUrl = `${repo.url}/pull/${prNum}`
+      // A board ticket links its own repo: the board home's host with the ticket's `<owner>/<repo>`.
+      const own = ticketRepo(t.repo)
+      const baseUrl = own ? `${(repo && /^https?:\/\/[^/]+/.exec(repo.url)?.[0]) || 'https://github.com'}/${own.repo}` : repo?.url
+      if (own) out.repo = own.name
+      if (baseUrl && prNum !== undefined) out.prUrl = `${baseUrl}/pull/${prNum}`
       if (environmentId && typeof t.childThreadId === 'string' && t.childThreadId)
         out.threadLink = `<t3-thread://v2/${environmentId}/${t.childThreadId}>`
-      const specUrl = specUrlOf(repo?.url, t.specPath, t.specSha)
+      const specUrl = specUrlOf(baseUrl, t.specPath, t.specSha)
       if (specUrl) out.specUrl = specUrl
       const d = Object.hasOwn(details, r.id) ? details[r.id] : undefined
       if (d) {

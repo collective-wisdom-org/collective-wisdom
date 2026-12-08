@@ -236,7 +236,7 @@ NEXT = {
         "`stage` op to `awaiting-build` with `specPath`, `specSha` and `branch` from the `field` line in `set`; then approvals.md § Approval requests."
     ),
     "marker MERGE READY": lambda w, kv: (
-        f"Run `{REVIEW_CHECK} --route <pr> --head <headSha>` (the `field` line's values) first. Then a `stage` op to the stage it names "
+        f"Run `{REVIEW_CHECK} --route <pr> --head <headSha> --ticket <PREFIX>-N` (the `field` line's values) first. Then a `stage` op to the stage it names "
         "(`awaiting-merge` or `awaiting-review`) with `pr` and `headSha` in `set`. `route moved head <short>` is a head mismatch: send the "
         "child back (approvals.md § Approval requests step 2). Otherwise approvals.md § Approval requests. Exit 2: `cos_review_check: usage: ...` "
         "means fix the call; `cos_review_check: crashed` routes to `awaiting-merge`, as an unreadable PR does."

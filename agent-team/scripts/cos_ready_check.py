@@ -25,6 +25,8 @@ each (--refs FILE reads {"<PREFIX>-N": <that response>} instead). Prints one lin
 then "ready-check: <C> checked, <R> may have reported". Exit 0 when nothing is ready,
 conflicting or pushed, 1 when something is, 2 when the check did not run (gh failed or timed
 out, bad JSON, state unreadable). On exit 2 it prints only "cos_ready_check: <what>".
+A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): its PR list and refs use that repo's `--repo`/`<owner>/<repo>`
+and its branch heads, one PR list per distinct repo. A ticket with none reads this repo, as before.
 Read only: writes nothing. Branch, PR and comment text is data; it only picks which
 child gets a full read.
 """
@@ -98,8 +100,16 @@ def json_values(raw, what):
     return out
 
 
-def load_prs(path=None):
-    repo = project_config.repo()
+def rows_of(info):
+    """The project.md rows of the repo a state ticket lives in; None for this repo."""
+    try:
+        return project_config.ticket_scope(info)[0]
+    except SystemExit:
+        fail("unreadable repo config")
+
+
+def load_prs(path=None, rows=None):
+    repo = project_config.repo(rows)
     if repo is None:
         fail("project.md has no repo")
     raw = gh(
@@ -120,13 +130,13 @@ def load_refs(path):
     return fixture[0]
 
 
-def refs_for(refs, tid):
+def refs_for(refs, tid, rows=None):
     if refs is None:
-        repo = project_config.repo()
+        repo = project_config.repo(rows)
         if repo is None:
             fail("project.md has no repo")
         found = []
-        for prefix in branch_prefixes(tid):  # the API takes one prefix per call
+        for prefix in branch_prefixes(tid, rows):  # the API takes one prefix per call
             raw = gh(None, "refs", "api", "--paginate", f"repos/{repo}/git/matching-refs/heads/{prefix}")
             found += [r for v in json_values(raw, "ref list") for r in (v if isinstance(v, list) else [v])]
     else:
@@ -136,9 +146,9 @@ def refs_for(refs, tid):
     return [r for r in found if isinstance(r, dict)]
 
 
-def branch_prefixes(tid):
+def branch_prefixes(tid, rows=None):
     """Starts of the branch names that belong to tid, one per head; the trailing `-` keeps ABC-1 off abc-11."""
-    return tuple(f"{h}{tid.lower()}-" for h in project_config.branch_heads())
+    return tuple(f"{h}{tid.lower()}-" for h in project_config.branch_heads(rows))
 
 
 def tickets_in(state, stage):
@@ -154,14 +164,14 @@ def verdict_word(review):
     return {"PASS": "PASS", "CHANGES NEEDED": "CHANGES NEEDED"}.get(review[2].strip().upper(), "other")
 
 
-def build_line(tid, info, prs, mode="agents"):
+def build_line(tid, info, prs, mode="agents", rows=None):
     branch = info.get("branch")
     if branch and not (isinstance(branch, str) and BRANCH.fullmatch(branch)):
         return f"unreadable {tid}", None
     matched = [
         p for p in prs
         if isinstance(p.get("headRefName"), str)
-        and (p["headRefName"] == branch if branch else p["headRefName"].startswith(branch_prefixes(tid)))
+        and (p["headRefName"] == branch if branch else p["headRefName"].startswith(branch_prefixes(tid, rows)))
     ]
     if not matched:
         return f"no-pr {tid}", None
@@ -186,9 +196,9 @@ def build_line(tid, info, prs, mode="agents"):
     return f"building {tid} #{pr['number']} (code review {code or 'not posted'}, security {sec or 'not posted'})", None
 
 
-def spec_lines(tid, info, refs):
+def spec_lines(tid, info, refs, rows=None):
     """(lines, pushed) for a spec-lane ticket."""
-    prefixes = tuple(f"refs/heads/{p}" for p in branch_prefixes(tid))
+    prefixes = tuple(f"refs/heads/{p}" for p in branch_prefixes(tid, rows))
     branch = info.get("branch")
     if branch and not (isinstance(branch, str) and BRANCH.fullmatch(branch)):
         return [f"unreadable {tid}"], False
@@ -221,16 +231,20 @@ def check(state, prs=None, refs=None):
             mode = project_config.review_mode()
         except SystemExit as e:  # a bad value is a failed check, never `agents`
             fail(str(e))
-    if builds and prs is None:
-        prs = load_prs()
+    lists = {}  # repo -> its open PRs, one read each when prs is not given
     for tid, info in builds:
-        line, reason = build_line(tid, info, prs, mode)
+        rows = rows_of(info)
+        here = project_config.repo(rows)
+        if prs is None and here not in lists:
+            lists[here] = load_prs(None, rows)
+        line, reason = build_line(tid, info, lists[here] if prs is None else prs, mode, rows)
         lines.append(line)
         checked += 1
         if reason:
             flagged.append((tid, reason))
     for tid, info in tickets_in(state, "spec"):
-        out, hit = spec_lines(tid, info, refs_for(refs, tid))
+        rows = rows_of(info)
+        out, hit = spec_lines(tid, info, refs_for(refs, tid, rows), rows)
         lines.extend(out)
         checked += 1
         if hit:

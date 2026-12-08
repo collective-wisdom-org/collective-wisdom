@@ -438,6 +438,8 @@ test('every row starts with its ticket number; Spec and PR sit in the meta line 
     }
   }
   assert.doesNotMatch(renders[0]({ title: '' }), /class="title"/)
+  assert.doesNotMatch(renders[0]({}), /repo-tag/)
+  assert.match(renders[0]({ repo: '<b>api</b>' }), /<\/a><span class="repo-tag">&lt;b&gt;api&lt;\/b&gt;<\/span><\/span>/)
 })
 
 test('a merged row has a closed Details section filled only when open; it shows the PR text and no links', () => {
