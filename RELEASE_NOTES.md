@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-08 Jira adapter on the Atlassian v1 MCP server, proven in a live run (WISE-521) (#526)
+
+Merged 2026-12-08 1:16 am UTC.
+
+The Jira adapter now names the right tool for every call on the Atlassian v1 MCP server and records a live run on it. A Chief of Staff on v1 tells you once per session that v1 stops working on 2027-03-01 and how to move to v2. On v1 the blocker goes in the `inwardIssue` argument of `createIssueLink`, and priority names are the ones your Jira site uses.
+
 ## 2026-12-01 Jira adapter on non-Rovo Atlassian MCP servers and its checklist (WISE-504) (#520)
 
 Merged 2026-12-01 3:55 am UTC.
