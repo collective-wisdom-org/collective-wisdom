@@ -36,6 +36,7 @@ FORBIDDEN = [
     "getIssueLinkTypes",
     "createIssueLink",
     "getJiraProjectIssueTypesMetadata",
+    "getAccessibleAtlassianResources",
     "mcp__linear",
     "mcp__atlassian",
 ]
