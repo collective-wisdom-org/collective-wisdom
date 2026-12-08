@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-08 Jira subtasks under stories, parent story treated like an epic (WISE-524) (#525)
+
+Merged 2026-12-08 1:29 am UTC.
+
+On Jira, the team now files a ticket under a story as a Subtask created with its parent, and never tries to change an existing ticket's type to Subtask (use the bulk Move in Jira for that). A story with subtasks is treated like an epic: it is not ranked, started or counted in the Backlog, and the daily hygiene pass tells you when its last subtask is done so you can move the story. The Backlog ranking now also works with Jira search results.
+
 ## 2026-12-08 Jira adapter on the Atlassian v1 MCP server, proven in a live run (WISE-521) (#526)
 
 Merged 2026-12-08 1:16 am UTC.
