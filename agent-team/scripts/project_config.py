@@ -624,6 +624,20 @@ def repo_facts(root, owner_repo, key, run=None):
     }
 
 
+def ticket_scope(entry):
+    """(rows, run, root) for the repo a state ticket entry lives in.
+
+    With a `repo` key (cos_state.py checks its shape) these are rows_at(root), git_at(root) and Path(root) of that repo's root
+    checkout. Without one they are (None, _git, root()), so a reader given them reads the board home, exactly as before.
+    Use rows and run only for the repo-scoped readers; ticket ids, the tracker and the Jira rows always read the board home.
+    """
+    repo_entry = (entry or {}).get("repo")
+    if not repo_entry:
+        return None, _git, root()
+    where = repo_entry["root"]
+    return rows_at(where), git_at(where), Path(where)
+
+
 if __name__ == "__main__":
     import sys
 
