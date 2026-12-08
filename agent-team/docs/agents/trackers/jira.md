@@ -71,7 +71,7 @@ Only when `project.md` has `Jira repo:` rows. A ticket picks its repo with the J
 
 A ticket is blocked, never guessed, when no step answers; when a `repo:` label names no row (an empty or invalid name too); when it carries `repo:` labels naming two repos; and, at step 2, when the story does. Two labels naming the same repo (`repo:app`, `repo:App`) are one answer. A blocked ticket is not started; the Chief of Staff's report asks the user, naming the ticket and the row names it could go to.
 
-Read `labels`, `parent` and `issuetype.subtask` (the `subtask` flag) with `get-ticket`. A story with subtasks stays a container, not resolved and not started (WISE-524); a story with no subtasks resolves by steps 1, 3 and 4.
+Read `labels`, `issuetype.subtask` (the `subtask` flag) and `parent` (its key) with `get-ticket`. For a subtask, read the parent story's `labels` with a second `get-ticket` on the parent key: on v1 `parent` carries only its key, summary and status. A story with subtasks stays a container, not resolved and not started (WISE-524); a story with no subtasks resolves by steps 1, 3 and 4.
 
 - **Resolve.** Pipe the ticket as JSON on stdin, never through the shell: `{"key": "ABC-7", "labels": [...], "subtask": true, "parent": {"key": "ABC-1", "labels": [...]}}` to `python3 ~/.collective-wisdom/scripts/project_config.py ticket-repo`. It prints `<name><TAB><owner/repo>`, or `this-repo` when there are no repo rows. It exits 2 with a `repo: <KEY> ...` line when the ticket is blocked.
 - **Facts.** `python3 ~/.collective-wisdom/scripts/project_config.py repo-facts <root> <owner/repo> <KEY>` reads the target repo's `docs/agents/project.md` at its root checkout and prints a `key<TAB>value` line for each of `repo`, `target`, `branch_head`, `test`, `lint` and `approval` (`lint` is empty when unset). It exits 2 with a `BLOCKED: ...` line, naming the repo and the ticket, when that file is missing or unreadable, its `Repo` row is unset or names another repo, or its `Test` row is unset. An unset `Merge target branch` is `main`, an unset `Branch pattern` is `feat/` and an unset `Approval risk tolerance` is `strict`.
@@ -109,7 +109,7 @@ All open states in one JQL: `status in ("<Backlog>", "<Todo>", ...)`; for severa
 
 ### `get-ticket`
 
-`get` (`getJiraIssue` / `jira_get_issue`) with the key and a field list (`fields` on `jira_get_issue` and v1); for relations include `issuelinks` and `parent`. On v1 `parent` is an object with its `key`, summary and status, and descriptions come back as Markdown.
+`get` (`getJiraIssue` / `jira_get_issue`) with the key and a field list (`fields` on `jira_get_issue` and v1); for relations include `issuelinks` and `parent`, and `labels` and `issuetype` for the repo mapping. On v1 `parent` is an object with its `key`, summary and status, and descriptions come back as Markdown.
 
 ### `read-comments`
 
