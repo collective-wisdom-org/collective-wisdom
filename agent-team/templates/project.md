@@ -29,6 +29,8 @@ Set the `Tracker` row to `linear`, `github` or `jira`. A missing row or a `TODO(
 - `github`: no extra rows. Tickets are GitHub issues in the `Repo` below, and `Issue identifier prefix` is any short prefix (for example `GH`). The `~/.collective-wisdom/scripts/gh.sh` wrapper does every call.
 - `jira`: untested. Add the rows listed in [trackers/jira.md](~/.collective-wisdom/docs/agents/trackers/jira.md) § project.md rows to the table above and fill them in.
 
+  A board can send its tickets to more than one repo. Add a `Jira repo: <name>` row per repo (value `<owner>/<repo>`) and a `Jira default repo` row. A ticket picks its repo with the label `repo:<name>`, and a ticket that names none and has no default is blocked. The per-repo facts (`Repo`, `Merge target branch`, `Test` and the rest) come from each repo's own `project.md`. Details: [trackers/jira.md](~/.collective-wisdom/docs/agents/trackers/jira.md) § Ticket repo.
+
 ## Git and GitHub
 
 | Key | Value |

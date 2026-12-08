@@ -48,13 +48,35 @@ When the server is v1, the Chief of Staff thread gives the user that notice once
 | Jira status DEF: Backlog | `To Do` |
 | Jira status DEF: Todo | `Selected` |
 | ... the other four states for DEF ... |
+| Jira repo: app | `acme/app` |
+| Jira repo: api | `acme/api` |
+| Jira default repo (a name from the Jira repo rows, or none) | `app` |
 ```
 
 - **Keys.** One backticked token of comma-separated keys, each `[A-Z][A-Z0-9]*`, no repeats. The first is the home project and must equal `Issue identifier prefix`.
 - **Status maps.** For key `K` and state `S`, use the row `Jira status K: S` when it exists, else `Jira status: S`. Projects with one workflow share the plain map. A per-key row that is unset (`TODO(...)` or empty) is an error, never a fallback. Within one key the six names must differ. Names are exact, emoji and case included.
 - **Lookup.** Run `python3 ~/.collective-wisdom/scripts/project_config.py jira-map` once per thread. It prints a `KEY<TAB>State<TAB>name` line per key and state, and exits 2 with a `project.md: ...` line on a failed lookup or a name shared by two states of one key. Use those names, not the rows.
 - **No Backlog status.** A workflow with no separate Backlog maps Backlog to its first To Do category status and Todo to the next. The team tells them apart only by status, so a project with one To Do category status cannot be listed until an admin adds a second.
+- **Repo rows.** Optional, and read only when `Tracker` is `jira`. `Jira repo: <name>` names a repo the board's tickets can land in: `<name>` is `[a-z0-9][a-z0-9._-]*`, the value is `<owner>/<repo>`. Names must differ and repos must differ, so a label never matches two rows; a repeat is a config error. `Jira default repo` names one of the rows; a missing row, `none` or an unset cell means no default, and a name that matches no row is a config error. With no repo rows, every ticket belongs to this repo and § Ticket repo does not run.
 - **Blocked.** No row; blocking stays the `Blocks` link (`set-blocked-by`). A status no row names (`Blocked`, `BLOCKED ⚠️`) is no team state: `list-tickets` builds its JQL from mapped names, so it never returns such a ticket, and the team never moves one there. A person who does takes it out of the team's lists until they move it back.
+
+## Ticket repo
+
+Only when `project.md` has `Jira repo:` rows. A ticket picks its repo with the Jira label `repo:<name>`; the `repo:` part and the name are matched case folded, since Jira keeps the case a label was typed with. For one ticket, stop at the first step that answers:
+
+1. The ticket's own `repo:<name>` label. A subtask's own label always wins over its story's.
+2. A subtask only: the `repo:<name>` label on its parent story. One level: an epic's label is never read, and a story's parent is never read.
+3. The `Jira default repo` row.
+4. Nothing: the ticket is blocked.
+
+A ticket is blocked, never guessed, when no step answers; when a `repo:` label names no row (an empty or invalid name too); when it carries `repo:` labels naming two repos; and, at step 2, when the story carries two. Two labels naming the same repo (`repo:app`, `repo:App`) are one answer. A blocked ticket is not started, and the Chief of Staff's report asks the user a question naming the ticket and the repos it could go to, the row names.
+
+For the subtask rule, read `labels` and `parent` with `get-ticket`, and `issuetype.subtask` for the `subtask` flag. A story with subtasks stays a container, not resolved and not started (WISE-524); a story with no subtasks is an ordinary ticket and resolves by steps 1, 3 and 4.
+
+- **Resolve.** Pipe the ticket as JSON on stdin, so ticket text never passes through the shell: `{"key": "ABC-7", "labels": [...], "subtask": true, "parent": {"key": "ABC-1", "labels": [...]}}` to `python3 ~/.collective-wisdom/scripts/project_config.py ticket-repo`. It prints `<name><TAB><owner/repo>`, or `this-repo` when there are no repo rows. It exits 2 with a `repo: <KEY> ...` line when the ticket is blocked.
+- **Facts.** `python3 ~/.collective-wisdom/scripts/project_config.py repo-facts <root> <owner/repo> <KEY>` reads the target repo's own `docs/agents/project.md` at its root checkout and prints a `key<TAB>value` line each for `repo`, `target`, `branch_head`, `test`, `lint` and `approval` (`lint` is empty when unset). It exits 2 with a `BLOCKED: ...` line, naming the repo and the ticket, when that file is missing or unreadable, its `Repo` row is unset or names another repo, or its `Test` row is unset. An unset `Merge target branch` is `main`, an unset `Branch pattern` is `feat/` and an unset `Approval risk tolerance` is `strict`.
+- **From the target repo.** `Repo`, `Merge target branch`, `Branch pattern`, `Test`, `Lint`, `Approval risk tolerance` (as committed on that repo's `origin/<target>`) and the Repo invariants section. Ticket ids, the tracker and the Jira rows always come from the board; the target repo's own `Tracker`, prefix and Jira rows are ignored for a board ticket.
+- **Not here.** Finding the root checkout from the repo name and starting children there is WISE-523.
 
 ## Conventions
 

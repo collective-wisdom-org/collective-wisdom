@@ -5,6 +5,7 @@ the Value cell. `none`, an empty cell and `TODO(...)` text have no backticked to
 Set PROJECT_MD to read another file (tests do).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -107,6 +108,12 @@ JIRA_STATES = ("Backlog", "Todo", "In Progress", "In Review", "Done", "Canceled"
 JIRA_KEY = re.compile(r"[A-Z][A-Z0-9]*")
 
 
+def _is_jira(rows):
+    """True when the Tracker row says `jira`. Read loosely: a missing row or a bad value reads as not jira."""
+    cell = next((v for k, v in rows if k == "Tracker" or k.startswith("Tracker (")), "")
+    return ((re.search(r"`([^`]+)`", cell) or [None, ""])[1]).lower() == "jira"
+
+
 def jira_keys(rows=None):
     """The Jira project keys of the `Jira project key` row, in row order, as a tuple.
 
@@ -115,8 +122,7 @@ def jira_keys(rows=None):
     The Tracker row is read loosely (a bad value reads as not jira), so prefixes() and ticket_re() survive it.
     """
     rows = _rows() if rows is None else rows
-    cell = next((v for k, v in rows if k == "Tracker" or k.startswith("Tracker (")), "")
-    if ((re.search(r"`([^`]+)`", cell) or [None, ""])[1]).lower() != "jira":
+    if not _is_jira(rows):
         return ()
     v = value("Jira project key", rows)
     if v is None:
@@ -171,6 +177,75 @@ def jira_map(rows=None):
     return out
 
 
+REPO_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+OWNER_REPO = re.compile(r"[\w.-]+/[\w.-]+")
+
+
+def jira_repos(rows=None):
+    """(repos, default): the `Jira repo: <name>` rows as ((name, owner_repo), ...) in row order, and the default name or None.
+
+    ((), None) when the tracker is not jira or there are no repo rows, so a repo with no list reads as today. A bad name or
+    `<owner>/<repo>`, a repeated name or repo (compared case folded), and a `Jira default repo` that names no row raise SystemExit.
+    """
+    rows = _rows() if rows is None else rows
+    if not _is_jira(rows):
+        return (), None
+    repos = []
+    for key, val in rows:
+        if not key.startswith("Jira repo: "):
+            continue
+        name = key[len("Jira repo: "):].strip()
+        owner_repo = (re.search(r"`([^`]+)`", val) or [None, ""])[1]
+        if not REPO_NAME.fullmatch(name):
+            raise SystemExit(f"project.md: '{key}' row name must match [a-z0-9][a-z0-9._-]*")
+        if not OWNER_REPO.fullmatch(owner_repo):
+            raise SystemExit(f"project.md: '{key}' row has no usable `<owner>/<repo>` value")
+        if name in [n for n, _ in repos] or owner_repo.lower() in [r.lower() for _, r in repos]:
+            raise SystemExit(f"project.md: '{key}' row repeats a Jira repo name or repo; each must be listed once")
+        repos.append((name, owner_repo))
+    if not repos:
+        return (), None
+    default = _jira_cell("Jira default repo", rows)[1]
+    if default is None or default.lower() == "none":
+        return tuple(repos), None
+    if default.lower() not in [n for n, _ in repos]:
+        raise SystemExit(f"project.md: 'Jira default repo' row names `{default}`, which is not a Jira repo row")
+    return tuple(repos), default.lower()
+
+
+def _repo_labels(labels):
+    """The names of the `repo:<name>` labels, case folded, as a sorted list without repeats."""
+    return sorted({l.lower()[5:] for l in labels or () if isinstance(l, str) and l.lower().startswith("repo:")})
+
+
+def ticket_repo(ticket, rows=None):
+    """(name, owner_repo) of the Jira repo a ticket's work lands in, or None when project.md has no `Jira repo:` rows.
+
+    `ticket` is {"key", "labels", "subtask", "parent": {"key", "labels"}}. Order: the ticket's own `repo:<name>` label, the
+    parent's when `subtask` is true (the parent is never read otherwise), the `Jira default repo` row. A ticket is blocked, never
+    guessed: SystemExit with a `repo: <KEY> ...` line when no step answers, a label names no row, or the labels name two repos.
+    """
+    repos, default = jira_repos(rows)
+    if not repos:
+        return None
+    key = ticket.get("key") or "?"
+    parent = (ticket.get("parent") or {}) if ticket.get("subtask") else {}
+    names = ", ".join(n for n, _ in repos)
+    for who, labels in ((key, ticket.get("labels")), (f"{key} (its story {parent.get('key') or '?'})", parent.get("labels"))):
+        picked = _repo_labels(labels)
+        if not picked:
+            continue
+        unknown = [n for n in picked if n not in dict(repos)]
+        if unknown:
+            raise SystemExit(f"repo: {who} has a `repo:` label naming no Jira repo row ({', '.join(unknown)}); the rows are {names}")
+        if len(picked) > 1:
+            raise SystemExit(f"repo: {who} has `repo:` labels naming two repos ({', '.join(picked)}); keep one of {names}")
+        return picked[0], dict(repos)[picked[0]]
+    if default is None:
+        raise SystemExit(f"repo: {key} has no `repo:<name>` label and the board has no Jira default repo; add one of {names}")
+    return default, dict(repos)[default]
+
+
 def prefixes():
     """The current prefix, then the other Jira keys in row order, then the retired prefixes, oldest first."""
     return (prefix(), *jira_keys()[1:], *(p for p, _ in retired_prefixes()))
@@ -223,9 +298,9 @@ def branch_search_re():
     return f"(?<![a-z0-9])({_alternation(p.lower() for p in prefixes())})-(\\d+)(?!\\d)"
 
 
-def repo():
+def repo(rows=None):
     """`<owner>/<repo>` from project.md, or None."""
-    r = value("Repo")
+    r = value("Repo", rows)
     return r if r and re.fullmatch(r"[\w.-]+/[\w.-]+", r) else None
 
 
@@ -325,9 +400,9 @@ def _plain_branch(t):
     return t
 
 
-def target_branch():
+def target_branch(rows=None):
     """The branch every PR merges into: the `Merge target branch` row, `main` when unset."""
-    return _plain_branch(value("Merge target branch") or DEFAULT_TARGET)
+    return _plain_branch(value("Merge target branch", rows) or DEFAULT_TARGET)
 
 
 def target_ref():
@@ -365,15 +440,25 @@ def ci_bot():
 TOLERANCES = ("strict", "balanced", "permissive")
 
 
-def _git(cmd):
-    """Run a git command in the app's checkout and return stdout; raise OSError on any failure."""
+def _git_in(cwd, cmd):
+    """Run a git command in `cwd` and return stdout; raise OSError on any failure."""
     try:
-        p = subprocess.run(cmd, cwd=root(), capture_output=True, text=True, timeout=60)
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60)
     except subprocess.SubprocessError as e:
         raise OSError(type(e).__name__)
     if p.returncode:
         raise OSError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
     return p.stdout
+
+
+def _git(cmd):
+    """Run a git command in the app's checkout and return stdout; raise OSError on any failure."""
+    return _git_in(root(), cmd)
+
+
+def git_at(root):
+    """A `run` callable like _git that runs in `root`, so approval_setting(git_at(root)) reads that repo's committed config."""
+    return lambda cmd: _git_in(root, cmd)
 
 
 def _root_rows(run):
@@ -496,6 +581,49 @@ def review_after_conflict(run=_git):
     return v if v in ("off", "on") else "on"
 
 
+def rows_at(root):
+    """The rows of <root>/docs/agents/project.md; SystemExit when the file is missing or unreadable."""
+    path = Path(root) / "docs" / "agents" / "project.md"
+    try:
+        return _parse(path.read_text())
+    except (OSError, ValueError) as e:  # ValueError: undecodable bytes
+        raise SystemExit(f"project.md: cannot read {path} ({type(e).__name__})")
+
+
+def repo_facts(root, owner_repo, key, run=None):
+    """{"repo", "target", "branch_head", "test", "lint", "approval"} from the project.md of the target repo's root checkout.
+
+    `lint` is the cell as setting() reads it (`none` or a command), or None. `approval` is approval_setting(run or git_at(root))[0].
+    SystemExit `BLOCKED: <key> ...` naming the repo when the file is unreadable, its `Repo` row is unset or names another repo, its
+    `Test` row is unset, or its `Merge target branch` row is unusable. Other rows keep their defaults.
+    """
+    def blocked(why):
+        return SystemExit(f"BLOCKED: {key} lands in {owner_repo}, but {why}")
+
+    try:
+        rows = rows_at(root)
+        here = repo(rows)
+        if here is None:
+            raise blocked("its project.md has no usable Repo row")
+        if here.lower() != owner_repo.lower():
+            raise blocked(f"its project.md names Repo `{here}`")
+        # exact row names: a "Test database" row must not stand in for a missing "Test" row
+        test = setting("Test", [(k, v) for k, v in rows if k == "Test" or k.startswith("Test (")])
+        if test is None:
+            raise blocked("its project.md has no Test command")
+        target = target_branch(rows)
+    except SystemExit as e:
+        raise e if str(e).startswith("BLOCKED:") else blocked(str(e))
+    return {
+        "repo": owner_repo,
+        "target": target,
+        "branch_head": branch_head(rows),
+        "test": test,
+        "lint": setting("Lint", rows),
+        "approval": approval_setting(run or git_at(root))[0],
+    }
+
+
 if __name__ == "__main__":
     import sys
 
@@ -508,8 +636,19 @@ if __name__ == "__main__":
             print(chief_thread_title())
         elif sys.argv[1:] == ["jira-map"]:
             print("\n".join("\t".join(r) for r in jira_map()))
+        elif sys.argv[1:] == ["ticket-repo"]:
+            try:
+                ticket = json.load(sys.stdin)
+            except ValueError:
+                raise SystemExit("repo: the ticket on stdin is not JSON")
+            if not isinstance(ticket, dict):
+                raise SystemExit("repo: the ticket on stdin is not a JSON object")
+            got = ticket_repo(ticket)
+            print("this-repo" if got is None else "\t".join(got))
+        elif sys.argv[1:2] == ["repo-facts"] and len(sys.argv) == 5:
+            print("\n".join(f"{k}\t{'' if v is None else v}" for k, v in repo_facts(*sys.argv[2:5]).items()))
         else:
-            raise SystemExit("usage: project_config.py no-ci|target|chief-title|jira-map")
+            raise SystemExit("usage: project_config.py no-ci|target|chief-title|jira-map|ticket-repo|repo-facts <root> <owner/repo> <KEY>")
     except SystemExit as e:
         print(e, file=sys.stderr)
         sys.exit(2)

@@ -419,3 +419,101 @@ def test_jira_map_cli_and_ids(tmp_path, monkeypatch):
     assert [bool(project_config.ticket_re(True).match(t)) for t in ("ABC-1", "DEF-1", "OLD-1", "XYZ-1")] == [True, True, True, False]
     assert [project_config.branch_ticket_id(p, n) for p, n in (("def", 12), ("abc", 12), ("old", 3), ("old", 7))] == ["DEF-12", "ABC-12", "OLD-3", "ABC-7"]
     assert [project_config.same_ticket_key(t) for t in ("DEF-12", "ABC-12", "OLD-12", "XYZ-1")] == [("DEF", 12), ("ABC", 12), ("ABC", 12), None]
+
+
+def _board(repos="| Jira repo: a | `me/a` |\n| Jira repo: b | `me/b` |\n", default="none", tracker="jira"):
+    return project_config._parse(
+        f"| Key | Value |\n|---|---|\n| Tracker | `{tracker}` |\n{repos}| Jira default repo (a name from the Jira repo rows, or none) | {default} |\n"
+    )
+
+
+def _t(labels, parent=None, subtask=True):
+    return {"key": "ABC-7", "labels": labels, "subtask": subtask, "parent": {"key": "ABC-1", "labels": parent or []}}
+
+
+ONE = "| Jira repo: a | `me/a` |\n"
+A, B = ("a", "me/a"), ("b", "me/b")
+
+
+# (board rows, ticket, an answer, or the error text it must raise)
+@pytest.mark.parametrize("board, ticket, want", [
+    (_board(), _t(["x", "repo:a"], subtask=False), A),
+    (_board(), _t(["Repo:B"], subtask=False), B),
+    (_board(default="`b`"), _t([], subtask=False), B),
+    (_board(), _t([], subtask=False), "ABC-7 has no .*a, b"),
+    (_board(default="`a`"), _t(["repo:zzz"], subtask=False), "ABC-7 has a .* \\(zzz\\).*a, b"),  # never falls back to the default
+    (_board(default="`a`"), _t(["repo:"], subtask=False), "ABC-7 has a .*naming no Jira repo row"),
+    (_board(), _t(["repo:a", "repo:b"], subtask=False), "ABC-7 has .*two repos \\(a, b\\).*a, b"),
+    (_board(), _t(["repo:a", "repo:A"], subtask=False), A),
+    (_board(repos=""), _t(["repo:zzz"], subtask=False), None),  # no repo rows: this repo, as today
+    (_board(tracker="github"), _t(["repo:zzz"], subtask=False), None),
+    # subtasks, with a story labelled repo:a
+    (_board(), _t([], ["repo:a"]), A),
+    (_board(), _t(["repo:b"], ["repo:a"]), B),
+    (_board(), _t(["repo:a"], ["repo:a"]), A),
+    (_board(default="`b`"), _t([], []), B),
+    (_board(), _t([], []), "ABC-7 has no"),
+    (_board(), _t(["repo:a", "repo:b"], ["repo:a"]), "ABC-7 has .*two repos"),
+    (_board(), _t([], ["repo:a", "repo:b"]), "ABC-7 \\(its story ABC-1\\) has .*two repos"),
+    (_board(), _t([], ["repo:a"], subtask=False), "ABC-7 has no"),  # a non-subtask never reads its parent
+    # config errors
+    (_board(repos=ONE + "| Jira repo: a | `me/b` |\n"), _t([]), "repeats a Jira repo name"),
+    (_board(repos=ONE + "| Jira repo: b | `ME/a` |\n"), _t([]), "repeats a Jira repo name"),
+    (_board(repos=ONE + "| Jira repo: B | `me/b` |\n"), _t([]), "name must match"),
+    (_board(repos=ONE + "| Jira repo: b | TODO(me) |\n"), _t([]), "no usable `<owner>/<repo>`"),
+    (_board(default="`c`"), _t([]), "'Jira default repo' row names `c`"),
+])
+def test_ticket_repo(board, ticket, want):
+    if isinstance(want, str):
+        with pytest.raises(SystemExit, match=want):
+            project_config.ticket_repo(ticket, board)
+    else:
+        assert project_config.ticket_repo(ticket, board) == want
+
+
+def test_ticket_repo_cli(tmp_path):
+    md = tmp_path / "project.md"
+    run = lambda ticket: subprocess.run(
+        [sys.executable, "-I", project_config.__file__, "ticket-repo"], env={"PROJECT_MD": str(md)}, input=ticket, capture_output=True, text=True
+    )
+    t = '{"key": "ABC-7", "labels": ["repo:B"], "subtask": false}'
+    md.write_text("| Tracker | `jira` |\n| Jira repo: b | `me/b` |\n")
+    assert (run(t).stdout, run(t).returncode) == ("b\tme/b\n", 0)
+    md.write_text("| Tracker | `jira` |\n")
+    assert run(t).stdout == "this-repo\n"
+    md.write_text("| Tracker | `jira` |\n| Jira repo: a | `me/a` |\n")
+    bad = run(t)
+    assert bad.returncode == 2 and bad.stderr.startswith("repo: ABC-7 ")
+    assert run("not json").returncode == 2
+
+
+TARGET = "| Repo (`<owner>/<repo>`) | `me/a` |\n| Merge target branch | `dev` |\n| Branch pattern | `work/<prefix>-N-x` |\n| Test | `make t` |\n| Test database | `x` |\n| Lint | none |\n"
+
+
+# the board's own project.md names main, feat/ and another Test; the target repo's file decides
+@pytest.mark.parametrize("text, error", [
+    (TARGET, None),
+    (None, "cannot read"),
+    (TARGET.replace("| Test | `make t` |", "| Test | TODO(me) |"), "no Test command"),  # the Test database row is no stand-in
+    (TARGET.replace("`me/a`", "`me/other`"), "names Repo `me/other`"),
+    (TARGET.replace("| Repo (`<owner>/<repo>`) | `me/a` |\n", ""), "no usable Repo row"),
+    (TARGET.replace("`dev`", "`-x`"), "Merge target branch"),
+])
+def test_repo_facts_come_from_the_target_repo(tmp_path, monkeypatch, text, error):
+    board = tmp_path / "board.md"
+    board.write_text("| Repo | `me/board` |\n| Merge target branch | `main` |\n| Test | `board test` |\n")
+    monkeypatch.setenv("PROJECT_MD", str(board))
+    (tmp_path / "docs" / "agents").mkdir(parents=True)
+    if text:
+        (tmp_path / "docs" / "agents" / "project.md").write_text(text)
+
+    def run(cmd):
+        return f"worktree {tmp_path}\nHEAD x\n" if cmd[1] == "worktree" else "| Merge target branch | `dev` |\n| Approval risk tolerance | `balanced` |\n"
+
+    if error:
+        with pytest.raises(SystemExit, match=f"^BLOCKED: ABC-7 lands in me/a, but .*{error}"):
+            project_config.repo_facts(tmp_path, "me/a", "ABC-7", run)
+        return
+    assert project_config.repo_facts(tmp_path, "me/a", "ABC-7", run) == {
+        "repo": "me/a", "target": "dev", "branch_head": "work/", "test": "make t", "lint": "none", "approval": "balanced",
+    }
