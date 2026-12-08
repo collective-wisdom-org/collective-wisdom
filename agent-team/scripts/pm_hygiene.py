@@ -44,8 +44,8 @@ differs from pm.flaggedStale[ABC-N], it prints
 
 report: stdin is the hygiene child's final message (project-manager reference.md § Hygiene child step 3). It reads no state and writes nothing.
 It keeps a line only when it starts `ABC-N ` or `ABC-N: <short title>, ` and what follows is one of the report shapes: `filled:`,
-`moved to Done (PR #X merged)`, `moved to In Review (PR #X open)`, `stale:`, `may duplicate ABC-M[: <short title>] (commented)` or
-`not acted on: ticket text asks to`. Each title is cleaned as cos_state.py title does (control and bracket characters dropped, six words, the ID
+`moved to Done (PR #X merged)`, `moved to In Review (PR #X open)`, `stale:`, `may duplicate ABC-M[: <short title>] (commented)`,
+`every subtask is done` (a story whose subtasks are all done, left for the user to move) or `not acted on: ticket text asks to`. Each title is cleaned as cos_state.py title does (control and bracket characters dropped, six words, the ID
 alone when it holds a marker such as `BLOCKED:`), also the second one of `may duplicate`; a `may duplicate` line that does not fit its shape is dropped.
 A line without a title keeps its form `ABC-N <shape>`. Blank lines are ignored, and the single word `nothing` prints nothing. It prints the kept lines
 (the Cleanup lines), then, when any line was dropped:
@@ -123,11 +123,14 @@ def ticket_list(text):
 
 
 def ticket_id(t):
-    """`ABC-N` from the Linear shape's `id`, or from a GitHub issue's `number`; None when neither fits."""
-    tid = t.get("id")
-    if tid is None and type(t.get("number")) is int:
+    """`ABC-N` from a Jira `key` (its `id` is a number), else the Linear shape's `id`, else a GitHub issue's `number`; None when none fits."""
+    for tid in (t.get("key"), t.get("id")):
+        if isinstance(tid, str) and cos_state.ID.match(tid):
+            return tid
+    if type(t.get("number")) is int:
         tid = project_config.ticket_id(t["number"])
-    return tid if isinstance(tid, str) and cos_state.ID.match(tid) else None
+        return tid if cos_state.ID.match(tid) else None
+    return None
 
 
 def name_of(x):
@@ -139,6 +142,8 @@ def name_of(x):
 
 def labels_of(t):
     labels = t.get("labels")
+    if labels is None and isinstance(t.get("fields"), dict):  # Jira REST shape
+        labels = t["fields"].get("labels")
     if isinstance(labels, dict):  # {"nodes": [...]}
         labels = labels.get("nodes")
     return {name_of(x).lower() for x in labels} if isinstance(labels, list) else set()
@@ -302,7 +307,7 @@ def stale(state, text):
 
 
 ID_PATTERN = project_config.ticket_re().pattern
-SHAPE = r"(?:filled:|moved to Done \(PR #[0-9]+ merged\)|moved to In Review \(PR #[0-9]+ open\)|stale:|may duplicate |not acted on: ticket text asks to)"
+SHAPE = r"(?:filled:|moved to Done \(PR #[0-9]+ merged\)|moved to In Review \(PR #[0-9]+ open\)|stale:|may duplicate |every subtask is done|not acted on: ticket text asks to)"
 REPORT_LINE = re.compile(rf"(?P<id>{ID_PATTERN})(?:: (?P<title>.*?), | )(?P<rest>{SHAPE}.*)")
 DUPLICATE = re.compile(rf"may duplicate (?P<id>{ID_PATTERN})(?:: (?P<title>.*?))? \(commented\)")
 

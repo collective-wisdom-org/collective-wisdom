@@ -18,6 +18,9 @@ Run these and edit `jira.md` to match. A ticked line names the server, site type
 - [ ] The status map matches the project's workflow. Open: the transition to Done is proven (mcp-atlassian, Jira Cloud, 2026-11-30, #504); the other five states need the same site and were not run; no Jira site or Atlassian MCP is reachable from this build.
 - [ ] Paging a search on `mcp-atlassian` (`limit` up to 50, then `page_token` on Cloud or `start_at` on Server/Data Center) returns every result. Open: not run in #504; from source at 29518e3.
 - [x] `parent = KEY` finds the children of an epic. mcp-atlassian, Jira Cloud, 2026-11-30 (#504).
+- [ ] `parent = STORY` returns the story's subtasks. Open: not run; no Jira site reachable from this build.
+- [ ] `create` with the project's Subtask type and `parent` makes a subtask. Open: not run, same reason.
+- [ ] Subtasks use the project's mapped statuses. Open: not run, same reason.
 - [x] The `Blocks` link direction on `mcp-atlassian` is as described (outward is the blocker). mcp-atlassian, Jira Cloud, 2026-11-30 (#504).
 - [ ] `createJiraIssueLink` direction for `Blocks` is as described. Open: Rovo never run.
 - [ ] Labels with no spaces work, and adding one keeps the others (`jira_update_issue` with the full `labels` list). Open: not run in #504; no Jira site or Atlassian MCP is reachable from this build.

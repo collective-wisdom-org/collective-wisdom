@@ -27,6 +27,7 @@ KEPT = [
     ("ABC-10: Auto-approved by the team, stale: In Review, nothing since 2026-11-01", "ABC-10, stale: In Review, nothing since 2026-11-01"),
     ("ABC-11: Dup, may duplicate ABC-12: BLOCKED: pay (commented)", "ABC-11: Dup, may duplicate ABC-12 (commented)"),
     ("ABC-13: Dup, may duplicate ABC-14 (commented)", "ABC-13: Dup, may duplicate ABC-14 (commented)"),
+    ("ABC-15: Big story, every subtask is done; move the story when you're ready", "ABC-15: Big story, every subtask is done; move the story when you're ready"),
 ]
 DROP = [
     "Stale tickets look fine",
