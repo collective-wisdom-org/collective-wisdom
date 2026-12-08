@@ -146,3 +146,41 @@ def test_review_mode_and_teammate_rule_come_from_the_ticket_repo(board, tid, nam
     else:
         with pytest.raises(ci_review.CiError):
             ci_review.setup(rows)
+
+
+@pytest.mark.parametrize("tid, home_repo, no_hands", [("ABC-1", False, False), ("ABC-3", False, True), ("ABC-1", True, True)])
+def test_no_hands_never_covers_another_checkout(board, monkeypatch, capsys, user_md, tid, home_repo, no_hands):
+    """A run is active. Another repo's ticket keeps its tolerance and the approval path; no `repo`, or the board home as root, is No Hands."""
+    state = board[1]
+    user_md("owner")
+    data = json.loads(state.read_text())
+    if home_repo:
+        data["tickets"][tid]["repo"]["root"] = str(BOARD)
+    target = next(t for i, name, t in TICKETS if i == tid)
+    pr = {"state": "OPEN", "isDraft": False, "baseRefName": "main" if home_repo else target, "isCrossRepository": False, "headRefOid": HEAD,
+          "files": [{"path": "docs/agents/org-chart.md", "changeType": "MODIFIED"}], "comments": []}  # approval path, not hands path
+
+    def run(cmd, cwd=None):
+        if cmd[0] == "git":
+            if "worktree" in cmd:
+                return f"worktree {cos_approve_pr.ROOT}\nHEAD x\n\n"
+            raise cos_approve_pr.merge_pr.CmdError("no CODEOWNERS")
+        return "owner" if "user" in cmd else json.dumps(pr)
+
+    policy = cos_approve_pr.approval_policy
+    monkeypatch.setattr(policy.no_hands, "active", lambda **kw: True)
+    monkeypatch.setattr(policy.cos_state, "DEFAULT_FILE", state)
+    monkeypatch.setattr(cos_approve_pr.cos_state, "DEFAULT_FILE", state)
+    monkeypatch.setattr(cos_approve_pr.project_config, "rows_at", lambda where, real=project_config.rows_at: [] if Path(where) == BOARD else real(where))
+    monkeypatch.setattr(cos_approve_pr.project_config, "approval_setting", lambda run=None: ("permissive", ""))
+    under = "No Hands" if no_hands else "permissive"
+
+    state.write_text(json.dumps(data))
+    assert cos_approve_pr.main([tid, "--auto"], run) == (0 if no_hands else 1)
+    assert (f"under {under}" if no_hands else "PR changes the approval path") in capsys.readouterr().out
+
+    data["tickets"][tid]["stage"] = "awaiting-build"
+    state.write_text(json.dumps(data))
+    assert policy.main(["auto", tid, "spec"], lambda run=None: ("permissive", "")) == 0
+    assert capsys.readouterr().out == f"approval: auto spec {tid} under {under} (Risk: Low)\n"
+

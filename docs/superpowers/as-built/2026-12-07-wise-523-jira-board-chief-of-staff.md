@@ -17,3 +17,4 @@
 - The `repo` state value needs four non-empty strings; `name` must match the Jira repo row-name pattern.
 - The dashboard builds the PR and spec links from the board Repo's host with the ticket's `<owner>/<repo>`, and a `repo` that is not an object with a name and `<owner>/<repo>` is ignored. Merged-list entries get no tag.
 - `cos_board.py` is mode 644, like `cos_peer.py`.
+- The spec's Leaves out says a child in another repo stops with `BLOCKED:`. As shipped, the Chief of Staff also never applies No Hands to a ticket in another repo: `approval_policy.py auto` and `cos_approve_pr.py --auto` use that repo's tolerance and the approval path (`project_config.other_checkout`).

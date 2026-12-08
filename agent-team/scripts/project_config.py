@@ -638,6 +638,12 @@ def ticket_scope(entry):
     return rows_at(where), git_at(where), Path(where)
 
 
+def other_checkout(entry):
+    """True when a state ticket entry has a `repo` whose root is not the board home checkout (resolved paths)."""
+    repo_entry = (entry or {}).get("repo")
+    return bool(repo_entry) and Path(repo_entry["root"]).resolve() != root().resolve()
+
+
 if __name__ == "__main__":
     import sys
 

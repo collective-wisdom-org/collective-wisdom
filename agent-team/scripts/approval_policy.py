@@ -21,6 +21,7 @@ A spec queued for the build lane with an auto-approved relay (`build-queued`) is
 
 While a No Hands run is active (no_hands.active()), every level is auto, High and unrated included, and the last line says
 `under No Hands`, for a ticket the run started (the `noHands.started` list) only; a ticket in flight when the run began keeps the tolerance.
+A ticket whose `repo` is another checkout (project_config.other_checkout) never gets No Hands from `auto`: its repo's tolerance decides.
 With no run nothing above changes. HANDS_PATH is the short list of files a No Hands merge may not change.
 
 paths reads no state and no setting. Pass the files a spec's `Builds` name (or a PR's files), repo-relative, with or without a leading `agent-team/`.
@@ -187,12 +188,13 @@ def cmd_paths(files):
     return (0 if last == "clear" else 1), [*lines, f"paths: {last}"]
 
 
-def _verdict(kind, who, level, setting, ticket=None):
+def _verdict(kind, who, level, setting, ticket=None, other=False):
     """(code, last line) for a level and a setting: a function giving (tolerance, note), read only when No Hands does not apply.
 
-    No Hands applies when a run is active and `ticket` is one the run started; any other ticket (in flight when the run began) uses the tolerance.
+    No Hands applies when a run is active and `ticket` is one the run started; any other ticket (in flight when the run began) uses the tolerance,
+    and so does a ticket in another checkout (`other`).
     """
-    hands = no_hands.active(ticket=ticket)
+    hands = not other and no_hands.active(ticket=ticket)
     tolerance, note = ("No Hands", "") if hands else setting()
     auto, why = decide(tolerance, level, hands)
     tag = f" {who}" if who else ""
@@ -220,7 +222,7 @@ def cmd_auto(tid, kind, setting):
         except SystemExit:
             return 2, f"approval: cannot read the project.md of {tid}'s repo"
         setting = lambda: board(run)  # noqa: E731
-    return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid)
+    return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid, project_config.other_checkout(t))
 
 
 def cmd_check(level, setting, ticket=None):

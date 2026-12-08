@@ -13,7 +13,8 @@ Gates, in order; the first failure stops: root checkout, state, the user's messa
 gh login, PR facts (open, not a draft, based on the merge target branch), head.
 
 A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): its gh and git calls run in its root checkout, and its
-`Merge target branch`, `Approval risk tolerance` and CODEOWNERS are its own. The root checkout gate, user.md and No Hands stay this repo's.
+`Merge target branch`, `Approval risk tolerance` and CODEOWNERS are its own. The root checkout gate, user.md and the No Hands run stay this repo's.
+No Hands never applies to a ticket whose `repo` is another checkout (project_config.other_checkout): its tolerance and the approval path do.
 A ticket with none reads this repo, as before.
 
 With --auto the user's message is not read. Every other gate runs, and the script also needs the approval rule to say
@@ -126,14 +127,15 @@ def read_gh(run, pr, auto=False):
     return login, facts
 
 
-def auto_gate(status, files, f=None, login="", tid=None, setting=None):
+def auto_gate(status, files, f=None, login="", tid=None, setting=None, other=False):
     """Return (tolerance, level) when the rule says auto and nothing in the PR needs the user, else raise Stop.
 
     While a No Hands run is active and tid is a ticket it started, the tolerance is not read, any level is auto, and the hands
     path replaces the approval path. Any other ticket (in flight when the run began) uses the tolerance and the approval path.
     setting gives the tolerance as (tolerance, note); the default is this repo's, a ticket in another repo passes that repo's.
+    other: the ticket is in another checkout, so No Hands never applies.
     """
-    hands = approval_policy.no_hands.active(ticket=tid)
+    hands = not other and approval_policy.no_hands.active(ticket=tid)
     level = approval_policy.risk_level(status)
     tolerance, note = ("No Hands", "") if hands else (setting or project_config.approval_setting)()
     auto, why = approval_policy.decide(tolerance, level, hands)
@@ -192,7 +194,7 @@ def approve(tid, run, auto=False):
     if f["headRefOid"] != sha:
         raise Stop(f"head {f['headRefOid']} is not the approved head {sha}")
     if auto:
-        tolerance, level = auto_gate(status, f["files"], f, login, tid, None if rows is None else lambda: project_config.approval_setting(git_run))
+        tolerance, level = auto_gate(status, f["files"], f, login, tid, None if rows is None else lambda: project_config.approval_setting(git_run), project_config.other_checkout(t))
         return f"cos-approve: auto-approved #{pr} at {sha} under {tolerance} (Risk: {level or 'unrated'})"
     return f'cos-approve: verified approve {n} for #{pr} at {sha} (user wrote: "{snippet}")'
 

@@ -80,7 +80,7 @@ End the status line of the `awaiting-build`, `awaiting-review` or `awaiting-merg
 
 ### Auto-approval
 
-The risk level never skips or shortens a gate or a review. Only the `Approval risk tolerance` row of `docs/agents/project.md` (rule: `approval_policy.py` docstring, reread at each decision), a No Hands run and § Observation tickets change who may approve (who may: chief-of-staff.md § What it trusts). An auto-approval still posts the whole block; `cancel N` stops it.
+The risk level never skips or shortens a gate or a review. Only the `Approval risk tolerance` row of `docs/agents/project.md` (rule: `approval_policy.py` docstring, reread at each decision), a No Hands run and § Observation tickets change who may approve (who may: chief-of-staff.md § What it trusts). A board ticket whose state `repo.root` is not this checkout counts as outside any No Hands run for every approval rule below (auto check, path check, observation tickets): its repo's tolerance and the approval path apply. An auto-approval still posts the whole block; `cancel N` stops it.
 
 **Paths.** Run `python3 ~/.collective-wisdom/scripts/approval_policy.py paths <file>…` with a spec's `Builds` files (a PR's files for a merge). A renamed file is never auto-approved. `paths: approval` never auto-approves, whatever the setting (a spec: ask), except under an active No Hands run for the ticket, where the hands path replaces it (ask only for a per-file `hands` or `both` line); `paths: hands` asks only while a No Hands run is active for the ticket; `paths: clear` leaves it to the setting.
 
