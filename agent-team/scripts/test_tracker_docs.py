@@ -31,6 +31,11 @@ FORBIDDEN = [
     "addOrEditJiraIssueComment",
     "listJiraIssueLinkTypes",
     "createJiraIssueLink",
+    "getTransitionsForJiraIssue",
+    "addCommentToJiraIssue",
+    "getIssueLinkTypes",
+    "createIssueLink",
+    "getJiraProjectIssueTypesMetadata",
     "mcp__linear",
     "mcp__atlassian",
 ]
