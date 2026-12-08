@@ -40,6 +40,30 @@ def test_count(monkeypatch, capsys, stdin, want):
     assert count(monkeypatch, capsys, stdin) == (0, want)
 
 
+def jira(n, shape, up=None, labels=()):
+    """Jira's `id` is a number and `key` the ticket id; mcp-atlassian puts labels and parent at the top, Rovo under `fields`."""
+    f = {"labels": list(labels), "parent": up and {"id": "10001", "key": f"ABC-{up}", "fields": {}}}
+    return {"id": str(10000 + n), "key": f"ABC-{n}", **(f if shape == "mcp" else {"fields": f})}
+
+
+def story(shape, skip=()):  # story ABC-1 with subtasks ABC-2 and ABC-3, and story ABC-4 with none
+    return [jira(1, shape), jira(2, shape, 1, skip), jira(3, shape, 1), jira(4, shape)]
+
+
+@pytest.mark.parametrize(
+    "stdin, want",
+    [
+        (story("mcp"), ["children ABC-2", "children ABC-3", "children ABC-4"]),
+        (story("rovo"), ["children ABC-2", "children ABC-3", "children ABC-4"]),
+        (story("rovo", skip=["agent-skip"]), ["children ABC-3", "children ABC-4"]),
+        ({"tickets": story("mcp"), "children": {"ABC-4": []}}, ["backlog-count: 1"]),
+        ({"tickets": [jira(1, "rovo"), jira(4, "rovo")], "children": {"ABC-1": 1}}, ["children ABC-4"]),  # subtasks outside the list
+    ],
+)
+def test_count_jira(monkeypatch, capsys, stdin, want):
+    assert count(monkeypatch, capsys, stdin) == (0, want)
+
+
 @pytest.mark.parametrize("stdin", ["not json", '{"tickets": [], "children": []}', {"tickets": LIST, "children": {"ABC-1": "many"}}, {"id": 1}])
 def test_unreadable_input_exits_2(monkeypatch, capsys, stdin):
     code, out = count(monkeypatch, capsys, stdin)

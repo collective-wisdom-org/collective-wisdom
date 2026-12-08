@@ -49,6 +49,7 @@ For a terse request, fill only the gaps needed to make the ticket actionable, ea
 
 - Find epics at run time (`list-tickets`, scope <TEAM>, title text `Epic:`).
 - `set-parent` to the matching epic and add a line for the ticket to the epic's list in its description, as a patch: read it, add one line in the list's style, write it back with nothing else changed.
+- Jira: an epic is the parent of stories, a story the parent of subtasks, and a subtask never gets an epic. A new ticket that belongs under a story is created as a Subtask with that parent (`jira.md` § `create-ticket`). An existing one is not converted: report it, with the bulk Move in the Jira UI as the way out.
 - No epic fits: leave it without a parent and say so in the report. Propose a new epic only when 3 or more open tickets share a theme no epic covers; create it only if the user agrees.
 
 ## Links

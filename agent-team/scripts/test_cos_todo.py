@@ -37,6 +37,21 @@ def run(monkeypatch, capsys, stdin, *flags):
         ([t(1, "High", at=None), t(2, "High")], ["get ABC-2", "get ABC-1"]),
         # a GitHub issue list: numbers and priority labels
         ({"issues": [{"number": 7, "labels": [{"name": "priority:low"}]}, {"number": 8, "labels": [{"name": "priority:urgent"}]}]}, ["get ABC-8", "get ABC-7"]),
+        # a Jira list: Rovo's fields.priority and fields.created (or a top-level created)
+        (
+            [{"key": "ABC-1", "fields": {"priority": {"name": "Low"}, "created": "2026-11-01T00:00:00.000+0000"}},
+             {"key": "ABC-2", "fields": {"priority": {"name": "High"}, "created": "2026-11-03T00:00:00.000+0000"}},
+             {"key": "ABC-3", "fields": {"priority": {"name": "High"}, "created": "2026-11-02T00:00:00.000+0000"}},
+             {"key": "ABC-4", "priority": "High", "created": "2026-11-01T00:00:00.000+0000"}],
+            ["get ABC-4", "get ABC-3", "get ABC-2", "get ABC-1"],
+        ),
+        # Jira's Highest is Urgent and outranks High; a +0000 created string orders by time
+        (
+            [{"key": "ABC-1", "fields": {"priority": {"name": "High"}, "created": "2026-11-01T00:00:00.000+0000"}},
+             {"key": "ABC-2", "fields": {"priority": {"name": "Highest"}, "created": "2026-11-05T00:00:00.000+0000"}},
+             {"key": "ABC-3", "fields": {"priority": {"name": "High"}, "created": "2026-10-01T00:00:00.000+0000"}}],
+            ["get ABC-2", "get ABC-3", "get ABC-1"],
+        ),
         ([], ["todo: none"]),
         ([t(1, labels=["agent-skip"])], ["todo: none"]),
     ],
