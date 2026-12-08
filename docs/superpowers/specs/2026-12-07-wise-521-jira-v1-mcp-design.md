@@ -1,6 +1,7 @@
 # WISE-521: Make the Jira adapter work and prove it on the Atlassian v1 MCP server
 
-**Status:** Approved
+**Status:** Shipped
+**Shipped:** in PR #526, with differences: [as-built](../as-built/2026-12-07-wise-521-jira-v1-mcp.md)
 **Ticket:** [#521](https://github.com/collective-wisdom-org/collective-wisdom/issues/521)
 
 ## Goal
