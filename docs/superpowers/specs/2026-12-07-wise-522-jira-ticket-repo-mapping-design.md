@@ -1,6 +1,7 @@
 # WISE-522: Map a Jira ticket to its repo and read that repo's own project config
 
-**Status:** Draft
+**Status:** Shipped
+**Shipped:** in PR #527, with differences: [as-built](../as-built/2026-12-07-wise-522-jira-ticket-repo-mapping.md)
 **Ticket:** [#522](https://github.com/collective-wisdom-org/collective-wisdom/issues/522)
 **Related:** [#523](https://github.com/collective-wisdom-org/collective-wisdom/issues/523) (board-scoped Chief of Staff), [#524](https://github.com/collective-wisdom-org/collective-wisdom/issues/524) (subtasks, story as container)
 
