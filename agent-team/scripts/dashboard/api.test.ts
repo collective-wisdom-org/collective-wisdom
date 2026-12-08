@@ -30,7 +30,8 @@ test('a build row links its open PR until state has pr, and state wins', () => {
 })
 
 test('a ticket with a valid repo gets its repo name and its own repo PR link; any other repo value changes nothing', () => {
-  const cases: [string, unknown, string | undefined, string | undefined][] = [
+  // `branch`: state has no pr, and the board home's open PR search found one for the ticket id.
+  const cases: [string, unknown, string | undefined, string | undefined, 'branch'?][] = [
     ['valid', { name: 'api', repo: 'o/api', root: '/x', projectId: 'p' }, 'api', 'https://github.com/o/api/pull/7'],
     ['absent', undefined, undefined, 'https://github.com/o/r/pull/7'],
     ['not an object', 'o/api', undefined, 'https://github.com/o/r/pull/7'],
@@ -39,11 +40,15 @@ test('a ticket with a valid repo gets its repo name and its own repo PR link; an
     ['hostile repo', { name: 'api', repo: 'o/api/../../x?y' }, undefined, 'https://github.com/o/r/pull/7'],
     ['dot owner', { name: 'api', repo: '../api' }, undefined, 'https://github.com/o/r/pull/7'],
     ['dot name', { name: 'api', repo: 'o/..' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['other repo, branch PR', { name: 'api', repo: 'o/api' }, 'api', undefined, 'branch'],
+    ['same repo, branch PR', { name: 'r', repo: 'O/R' }, 'r', 'https://github.com/O/R/pull/7', 'branch'],
+    ['no repo, branch PR', undefined, undefined, 'https://github.com/o/r/pull/7', 'branch'],
   ]
-  for (const [name, repo, want, pr] of cases) {
-    const r = firstRow({ state: stateOf('CW-1', { pr: 7, ...(repo === undefined ? {} : { repo }) }) })
+  for (const [name, repo, want, pr, branch] of cases) {
+    const r = firstRow({ state: stateOf('CW-1', { pr: branch ? null : 7, ...(repo === undefined ? {} : { repo }) }), openPrs: branch ? { 'CW-1': 7 } : {}, openOwners: { 'CW-1': 'pr-author' }, issueOwners: { 'CW-1': 'issue-author' } })
     assert.equal(r.repo, want, name)
     assert.equal(r.prUrl, pr, name)
+    assert.equal(r.owner, name.startsWith('other repo') || name === 'valid' ? 'issue-author' : 'pr-author', name)
   }
 })
 

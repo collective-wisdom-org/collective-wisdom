@@ -4,7 +4,7 @@ import type { Spend } from './spend.ts'
 import { specUrlOf } from './details.ts'
 import type { Detail, Found } from './details.ts'
 import type { BacklogItem, Priority, Relations } from './backlog.ts'
-import { firstTicked, headsPattern, idForNumber, jiraKeysFromProject, prefixesPattern, rowValue } from './titles.ts'
+import { firstTicked, headsPattern, idForNumber, jiraKeysFromProject, prefixesPattern, rowValue, slugFromUrl } from './titles.ts'
 import type { Retired } from './titles.ts'
 import { isWorktree } from '../../../mods/agent-gantt/hooks/rows.ts'
 
@@ -62,11 +62,15 @@ function ticketRepo(x: unknown): { name: string; repo: string } | null {
   return { name: x.name, repo: x.repo }
 }
 
+/** True for a valid ticket `repo` that is not the board home `slug` (case folded): nothing read from the board home's PRs applies to it. */
+function otherRepo(own: { repo: string } | null, slug: string | null | undefined): boolean {
+  return !!own && own.repo.toLowerCase() !== slug?.toLowerCase()
+}
+
 /** A state ticket's `pr` when the board home `slug` can be read for it. A ticket in another repo gives undefined, so its card never shows the text or CI of the board home PR with the same number. */
 export function homePr(ticket: unknown, slug: string | undefined): unknown {
   if (!isObj(ticket)) return undefined
-  const own = ticketRepo(ticket.repo)
-  return own && own.repo.toLowerCase() !== slug?.toLowerCase() ? undefined : ticket.pr
+  return otherRepo(ticketRepo(ticket.repo), slug) ? undefined : ticket.pr
 }
 
 export function repoUrlFromProject(markdown: string): Repo | null {
@@ -296,16 +300,18 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
       const t = isObj(tickets[r.id]) ? (tickets[r.id] as Record<string, unknown>) : {}
       const out: StatusRow = { id: r.id, title: titles[r.id] || r.title || '', risk: r.risk, next: r.next, stage: str(t.stage) }
       if (r.stageAt) out.stageAt = r.stageAt
+      const own = ticketRepo(t.repo)
+      // `openPrs` and `openOwners` come from the board home's branches, so a ticket in another repo reads neither.
+      const away = otherRepo(own, repo && slugFromUrl(repo.url))
       // The owner is the author of the open PR, else of the issue.
-      const owner = Object.hasOwn(openOwners, r.id) ? openOwners[r.id] : Object.hasOwn(issueOwners, r.id) ? issueOwners[r.id] : undefined
+      const owner = !away && Object.hasOwn(openOwners, r.id) ? openOwners[r.id] : Object.hasOwn(issueOwners, r.id) ? issueOwners[r.id] : undefined
       if (owner) out.owner = owner
       const issueUrl = links?.issue(r.id)
       if (issueUrl) out.issueUrl = issueUrl
       // State `pr` (set at MERGE READY) wins; before that the open PR found by its branch gives the link.
-      const openPr = Object.hasOwn(openPrs, r.id) ? openPrs[r.id] : undefined
+      const openPr = !away && Object.hasOwn(openPrs, r.id) ? openPrs[r.id] : undefined
       const prNum = typeof t.pr === 'number' && Number.isInteger(t.pr) ? t.pr : Number.isInteger(openPr) && openPr! > 0 ? openPr : undefined
       // A board ticket links its own repo: the board home's host with the ticket's `<owner>/<repo>`.
-      const own = ticketRepo(t.repo)
       const baseUrl = own ? `${(repo && /^https?:\/\/[^/]+/.exec(repo.url)?.[0]) || 'https://github.com'}/${own.repo}` : repo?.url
       if (own) out.repo = own.name
       if (baseUrl && prNum !== undefined) out.prUrl = `${baseUrl}/pull/${prNum}`
