@@ -4,7 +4,7 @@ Read on a `start <ID>` line from `cos_todo.py`, a `start-todo` plan line, a `pro
 
 ## Readiness check and start
 
-On Jira, `list-children` (limit 1) on the ticket first. A container is not started: `add-label` `agent-skip` and list it under Needs you as `<KEY>: <title>, has subtasks; move its subtasks to Todo instead`. The Backlog pick never offers one; this catches a story the user moved to Todo. Then `get-ticket` it. Too vague to spec without guessing: `comment` your questions, `add-label` `agent-skip`, list it under Needs you, don't start it. Otherwise:
+On Jira, `list-children` (limit 1) on the ticket first. A container is not started: `add-label` `agent-skip` and list it under Needs you as `<KEY>: <title>, has sub-tickets; move its subtasks to Todo instead`. The Backlog pick never offers one; this catches a story the user moved to Todo. Then `get-ticket` it. Too vague to spec without guessing: `comment` your questions, `add-label` `agent-skip`, list it under Needs you, don't start it. Otherwise:
 
 1. `set-state` In Progress and `add-label` `agent`, in one write.
 2. `delegate_task` with `isolation: "worktree"`, `mode: "async"`, `role: "implementation"`, `title: "<PREFIX>-N <short title>"`, `target` from `cos_models.py` for the `spec` role (models.md § Models), and the template below.

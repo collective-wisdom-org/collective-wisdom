@@ -45,6 +45,8 @@ def rank(t):
         if label.startswith("priority:") and label[9:] in PRIORITY:
             return PRIORITY.index(label[9:])
     p = t.get("priority")
+    if p is None and isinstance(t.get("fields"), dict):  # Jira REST shape
+        p = t["fields"].get("priority")
     p = p.get("name", p.get("value")) if isinstance(p, dict) else p
     if type(p) is int and 1 <= p <= 4:
         return p - 1
@@ -52,7 +54,8 @@ def rank(t):
 
 
 def created(t):
-    dt = cos_state.parse(t.get("createdAt"))
+    fields = t.get("fields") if isinstance(t.get("fields"), dict) else {}
+    dt = cos_state.parse(t.get("createdAt") or t.get("created") or fields.get("created"))
     return (False, dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)) if dt else (True, datetime.min.replace(tzinfo=timezone.utc))
 
 

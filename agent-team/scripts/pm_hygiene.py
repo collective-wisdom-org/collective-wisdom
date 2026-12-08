@@ -152,10 +152,29 @@ def labels_of(t):
 STATUS_LABELS = (("status:in-review", "In Review"), ("status:in-progress", "In Progress"), ("status:todo", "Todo"))
 
 
+def jira_state_of(t):
+    """The team state of a Jira ticket, from `status` or the Rovo `fields.status` (a name or {"name": ...}) mapped back through
+    project.md's status map for the ticket's own key. The raw status name when it maps to no state or project.md is not usable
+    (so a status such as "Blocked" is not in ACTIVE); "" when the ticket is not Jira shaped or has no status."""
+    fields = t.get("fields") if isinstance(t.get("fields"), dict) else None
+    key = t.get("key") if isinstance(t.get("key"), str) and cos_state.ID.match(t["key"]) else None
+    if key is None and fields is None:
+        return ""
+    raw = name_of(t.get("status")) or name_of((fields or {}).get("status"))
+    own = key or ticket_id(t) or ""
+    try:
+        return next((s for k, s, n in project_config.jira_map() if k == own.rpartition("-")[0] and n == raw), raw)
+    except SystemExit:
+        return raw
+
+
 def state_of(t):
-    """The ticket's state name. A named state (Linear) is used as is. A GitHub issue (`state` OPEN or CLOSED, or no
+    """The ticket's state name. A Jira ticket maps its status back to the team state. A named state (Linear) is used as is. A GitHub issue (`state` OPEN or CLOSED, or no
     `state`) reads from its labels and stateReason: the furthest-along `status:` label, Backlog when it has none,
     Done when closed as completed, Canceled when closed as not planned."""
+    jira = jira_state_of(t)
+    if jira:
+        return jira
     named = name_of(t.get("state"))
     if named and named.upper() not in ("OPEN", "CLOSED"):
         return named
@@ -190,6 +209,8 @@ def priority_empty(t):
     if any(l in labels_of(t) for l in ("priority:urgent", "priority:high", "priority:medium", "priority:low")):
         return False
     p = t.get("priority")
+    if p is None and isinstance(t.get("fields"), dict):  # Jira REST shape
+        p = t["fields"].get("priority")
     if isinstance(p, dict):
         p = p.get("name") if p.get("name") is not None else p.get("value")
     return p in (None, "", 0, "0") or (isinstance(p, str) and p.lower() == "no priority")
