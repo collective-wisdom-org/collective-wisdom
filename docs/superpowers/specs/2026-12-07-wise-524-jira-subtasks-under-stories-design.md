@@ -1,7 +1,8 @@
 # WISE-524: Jira subtasks under stories, and a parent story treated like an epic
 
-**Status:** Draft
+**Status:** Shipped
 **Ticket:** [#524](https://github.com/collective-wisdom-org/collective-wisdom/issues/524)
+**Shipped:** in PR #525, with differences: [as-built](../as-built/2026-12-07-wise-524-jira-subtasks-under-stories.md)
 
 ## Goal
 
