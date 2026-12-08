@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-08 map a Jira ticket to its repo and read that repo's own project config (WISE-522) (#527)
+
+Merged 2026-12-08 1:49 am UTC.
+
+A Jira board can now list the repos its tickets land in and mark a ticket with a `repo:<name>` label. `project_config.py` can resolve a ticket's repo and read that repo's own `project.md` for its test command, merge target and branch pattern. A board with no repo list works as before.
+
 ## 2026-12-08 Jira subtasks under stories, parent story treated like an epic (WISE-524) (#525)
 
 Merged 2026-12-08 1:29 am UTC.
