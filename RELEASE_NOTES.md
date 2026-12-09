@@ -1,5 +1,11 @@
 # Release notes
 
+## 2026-12-09 scope a Chief of Staff to a Jira board and start children in each ticket's repo (WISE-523) (#528)
+
+Merged 2026-12-09 12:27 am UTC.
+
+A Chief of Staff can now run a Jira board whose tickets land in several repos: add `Jira repo:` rows to the board's `project.md` and label tickets `repo:<name>`, and each ticket's build child starts in its own repo with that repo's branch pattern, test command and merge target (a ticket with no resolvable repo is left in Needs you). No Hands does not apply to a ticket in another repo, whose card also shows no PR text, CI bars or Done entry yet. A board with no repo rows works as before.
+
 ## 2026-12-08 map a Jira ticket to its repo and read that repo's own project config (WISE-522) (#527)
 
 Merged 2026-12-08 1:49 am UTC.
