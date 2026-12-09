@@ -3,7 +3,7 @@
 
 Usage:
     ~/.collective-wisdom/scripts/cos_review_check.py [--file STATE] [--prs FILE]
-    ~/.collective-wisdom/scripts/cos_review_check.py --route PR --head SHA [--prs FILE] [--next]
+    ~/.collective-wisdom/scripts/cos_review_check.py --route PR --head SHA [--ticket ID] [--file STATE] [--prs FILE] [--next]
 
 Read only: writes nothing. Reads GitHub through `~/.collective-wisdom/scripts/gh.sh pr view <N> --json
 state,author,headRefOid,reviews,reviewDecision,reviewRequests`, the signed-in login (`gh api user`) and
@@ -17,11 +17,15 @@ back to build again while the reviewer has yet to re-review. The ticket's change
 request already sent back: while its head is the ticket's headSha and that time is not older than the newest
 on-head request, the ticket is `waiting needs <those logins>` instead, so one request is relayed once.
 
+A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): gh runs in its root checkout and the codeowners come from
+its CODEOWNERS on its merge target. --route does the same for the PR of --ticket (read from --file); without --ticket it reads this repo.
+`Require teammate approval` is read from that repo's project.md too, as its merge gate does.
+
 --route decides where a fresh MERGE READY goes. Prints one line, exit 0:
     route awaiting-merge
     route awaiting-review needs <names>    (review_stop() blocks, or GitHub's decision is CHANGES_REQUESTED)
     route moved head <short>               (the PR head is not --head)
-    route awaiting-merge (unreadable: <what>)   (merge_pr.py still gates at merge)
+    route awaiting-merge (unreadable: <what>)   (merge_pr.py still gates at merge; <what> is also `state file` when --ticket's state can't be read)
 --next (with --route only; without it the output is the line above) prints `next: <instruction>` after it, from the table NEXT_ROUTE below: the
 stage op, and for `awaiting-review` how its approval block differs from an `awaiting-merge` one.
 
@@ -84,10 +88,10 @@ def fail(msg):
     raise SystemExit(2)
 
 
-def run_gh(cmd):
-    """stdout of a command in the repo; raises merge_pr.CmdError when it fails or times out."""
+def run_gh(cmd, cwd=None):
+    """stdout of a command in the repo (or in `cwd`); raises merge_pr.CmdError when it fails or times out."""
     try:
-        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=30)
+        p = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, timeout=30)
     except (subprocess.TimeoutExpired, OSError) as e:
         raise merge_pr.CmdError(type(e).__name__)
     if p.returncode:
@@ -104,18 +108,27 @@ def names(items):
     return ", ".join(safe(x) for x in items)
 
 
-def rule_row():
-    rule = project_config.setting("Require teammate approval")
+def rule_row(rows=None):
+    rule = project_config.setting("Require teammate approval", rows)
     rule = rule.lower() if rule else None
     if rule not in (None, "off", "on"):
         raise Unreadable("bad Require teammate approval row")
     return rule
 
 
-def identity(run=run_gh):
+def scoped(run, info):
+    """(run, root, rows) for the repo a state ticket entry lives in: run is bound to its root checkout. Without a `repo`, (run, None, None)."""
+    try:
+        rows, _, root = project_config.ticket_scope(info)
+    except SystemExit:
+        raise Unreadable("bad repo config")
+    return (run, None, None) if rows is None else ((lambda cmd: run(cmd, cwd=root)), root, rows)
+
+
+def identity(run=run_gh, root=None, rows=None):
     """(login, codeowners) for the merge rule's REVIEW_REQUIRED bypass."""
     try:
-        return run([GH, "api", "user", "-q", ".login"]).strip(), merge_pr.codeowners(run)
+        return run([GH, "api", "user", "-q", ".login"]).strip(), merge_pr.codeowners(run, root, rows)
     except merge_pr.CmdError:
         raise Unreadable("gh failed")
 
@@ -185,11 +198,12 @@ def verdict(f, head, relayed=None):
     return "waiting", f" needs {needs(f)}"
 
 
-def route(n, head, prs, run=run_gh):
-    """The one line that says where a MERGE READY at head goes."""
+def route(n, head, prs, run=run_gh, info=None):
+    """The one line that says where a MERGE READY at head goes. info is the state ticket entry the PR belongs to, or None for this repo."""
     try:
-        rule = rule_row()
-        f = facts(n, read_pr(n, prs, run), rule, identity(run))
+        run, root, rows = scoped(run, info)
+        rule = rule_row(rows)
+        f = facts(n, read_pr(n, prs, run), rule, identity(run) if rows is None else identity(run, root, rows))
         if not f["headRefOid"].startswith(head):
             return f"route moved head {f['headRefOid'][:7]}"
         if merge_pr.review_stop(f) is None and f["reviewDecision"] != "CHANGES_REQUESTED":
@@ -258,17 +272,21 @@ def tickets(state):
 def check(state, prs=None, run=run_gh):
     """(lines, flagged): flagged is [(ticket, word)] for each line to act on."""
     items = list(tickets(state))
-    lines, flagged, shared = [], [], None
-    if items:
-        try:
-            shared = rule_row(), identity(run)
-        except Unreadable:
-            pass
+    lines, flagged, who = [], [], {}
     for tid, n, head, relayed in items:
         try:
-            if shared is None or n is None or head is None:
+            if n is None or head is None:
                 raise Unreadable("nothing to check")
-            word, rest = verdict(facts(n, read_pr(n, prs, run), *shared), head, relayed)
+            tick_run, root, rows = scoped(run, state["tickets"][tid])
+            rule = rule_row(rows)  # the ticket repo's row: its merge gate reads that one
+            if str(root) not in who:  # one identity read per repo: the codeowners differ by repo
+                try:
+                    who[str(root)] = identity(tick_run) if rows is None else identity(tick_run, root, rows)
+                except Unreadable:
+                    who[str(root)] = None
+            if who[str(root)] is None:
+                raise Unreadable("nothing to check")
+            word, rest = verdict(facts(n, read_pr(n, prs, tick_run), rule, who[str(root)]), head, relayed)
         except (Unreadable, KeyError, TypeError, ValueError, AttributeError):
             lines.append(f"unreadable {tid} #{'?' if n is None else n}")
             continue
@@ -286,6 +304,7 @@ def main(argv=None):
     ap.add_argument("--file", type=Path, default=ROOT / ".agent-team" / "state.json")
     ap.add_argument("--prs", type=Path)
     ap.add_argument("--route")
+    ap.add_argument("--ticket")
     ap.add_argument("--head")
     ap.add_argument("--next", dest="nxt", action="store_true")
     args = ap.parse_args(argv)
@@ -293,11 +312,26 @@ def main(argv=None):
     if args.route is not None or args.head is not None:
         if not (args.route and re.fullmatch(r"[0-9]+", args.route) and args.head and re.fullmatch(r"[0-9a-fA-F]{7,40}", args.head)):
             fail("usage: --route <PR number> --head <sha, 7+ hex>")
-        line = route(int(args.route), args.head.lower(), prs)
+        info, state_ok = None, True
+        if args.ticket is not None:
+            if not TICKET.fullmatch(args.ticket):
+                fail("usage: --ticket <PREFIX>-N")
+            try:
+                info = json.loads(args.file.read_text())["tickets"].get(args.ticket)
+            except (OSError, UnicodeDecodeError, ValueError, KeyError, AttributeError):
+                state_ok = False
+            if state_ok and not isinstance(info, dict):
+                fail(f"usage: --ticket {args.ticket} is not in the state file")
+        if not state_ok:  # like an unreadable PR: merge_pr.py still gates at merge
+            line = "route awaiting-merge (unreadable: state file)"
+        else:
+            line = route(int(args.route), args.head.lower(), prs) if info is None else route(int(args.route), args.head.lower(), prs, info=info)
         print(line)
         if args.nxt:
             print(f"next: {next_route(line)}")
         return 0
+    if args.ticket is not None:
+        fail("usage: --ticket goes with --route")
     if args.nxt:
         fail("usage: --next goes with --route")
     lines, flagged = check(load_state(args.file), prs)

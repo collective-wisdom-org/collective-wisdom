@@ -4,7 +4,7 @@ import type { Spend } from './spend.ts'
 import { specUrlOf } from './details.ts'
 import type { Detail, Found } from './details.ts'
 import type { BacklogItem, Priority, Relations } from './backlog.ts'
-import { firstTicked, headsPattern, idForNumber, jiraKeysFromProject, prefixesPattern, rowValue } from './titles.ts'
+import { firstTicked, headsPattern, idForNumber, jiraKeysFromProject, prefixesPattern, rowValue, slugFromUrl } from './titles.ts'
 import type { Retired } from './titles.ts'
 import { isWorktree } from '../../../mods/agent-gantt/hooks/rows.ts'
 
@@ -14,7 +14,7 @@ export type Session = { sessionId: string; cwd: string; updatedAt: number; stale
 export type TeamRole = 'ranking' | 'hygiene'
 type TeamState = 'running' | 'idle' | 'paused'
 type PmRow = { sessionId: string; role: TeamRole; state: 'running' | 'finished'; threadLink?: string; gantt: Session[] }
-type StatusRow = { id: string; ref?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
+type StatusRow = { id: string; ref?: string; repo?: string; title: string; owner?: string; risk: string; next: string; stage: string; stageAt?: string; stale?: true; helper?: boolean; issueUrl?: string; prUrl?: string; specUrl?: string; threadLink?: string; gantt?: Session[]; detail?: Detail; ci?: [number, number | null][]; epic?: { id: string; title: string }; blockedBy?: { id: string; title: string }[] }
 export type Worktree = { path: string; branch: string }
 export type Api = {
   generatedAt: number
@@ -53,6 +53,24 @@ const numOrNull = (x: unknown): number | null => (typeof x === 'number' && Numbe
 
 function trackerIsGithub(markdown: string): boolean {
   return firstTicked(rowValue(markdown, 'Tracker'))?.toLowerCase() === 'github'
+}
+
+const TICKET_REPO = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/ // no `.` or `..` as owner or name
+/** A state ticket's `repo` (written by a board's Chief of Staff): its display name and `<owner>/<repo>`. Anything else, including an absent key, gives null. */
+function ticketRepo(x: unknown): { name: string; repo: string } | null {
+  if (!isObj(x) || typeof x.name !== 'string' || !x.name || x.name.length > NAME_MAX || typeof x.repo !== 'string' || !TICKET_REPO.test(x.repo)) return null
+  return { name: x.name, repo: x.repo }
+}
+
+/** True for a valid ticket `repo` that is not the board home `slug` (case folded): nothing read from the board home's PRs applies to it. */
+function otherRepo(own: { repo: string } | null, slug: string | null | undefined): boolean {
+  return !!own && own.repo.toLowerCase() !== slug?.toLowerCase()
+}
+
+/** A state ticket's `pr` when the board home `slug` can be read for it. A ticket in another repo gives undefined, so its card never shows the text or CI of the board home PR with the same number. */
+export function homePr(ticket: unknown, slug: string | undefined): unknown {
+  if (!isObj(ticket)) return undefined
+  return otherRepo(ticketRepo(ticket.repo), slug) ? undefined : ticket.pr
 }
 
 export function repoUrlFromProject(markdown: string): Repo | null {
@@ -282,18 +300,24 @@ export function buildApi(input: { state: unknown; snapshots: unknown[]; repo: Re
       const t = isObj(tickets[r.id]) ? (tickets[r.id] as Record<string, unknown>) : {}
       const out: StatusRow = { id: r.id, title: titles[r.id] || r.title || '', risk: r.risk, next: r.next, stage: str(t.stage) }
       if (r.stageAt) out.stageAt = r.stageAt
+      const own = ticketRepo(t.repo)
+      // `openPrs` and `openOwners` come from the board home's branches, so a ticket in another repo reads neither.
+      const away = otherRepo(own, repo && slugFromUrl(repo.url))
       // The owner is the author of the open PR, else of the issue.
-      const owner = Object.hasOwn(openOwners, r.id) ? openOwners[r.id] : Object.hasOwn(issueOwners, r.id) ? issueOwners[r.id] : undefined
+      const owner = !away && Object.hasOwn(openOwners, r.id) ? openOwners[r.id] : Object.hasOwn(issueOwners, r.id) ? issueOwners[r.id] : undefined
       if (owner) out.owner = owner
       const issueUrl = links?.issue(r.id)
       if (issueUrl) out.issueUrl = issueUrl
       // State `pr` (set at MERGE READY) wins; before that the open PR found by its branch gives the link.
-      const openPr = Object.hasOwn(openPrs, r.id) ? openPrs[r.id] : undefined
+      const openPr = !away && Object.hasOwn(openPrs, r.id) ? openPrs[r.id] : undefined
       const prNum = typeof t.pr === 'number' && Number.isInteger(t.pr) ? t.pr : Number.isInteger(openPr) && openPr! > 0 ? openPr : undefined
-      if (repo && prNum !== undefined) out.prUrl = `${repo.url}/pull/${prNum}`
+      // A board ticket links its own repo: the board home's host with the ticket's `<owner>/<repo>`.
+      const baseUrl = own ? `${(repo && /^https?:\/\/[^/]+/.exec(repo.url)?.[0]) || 'https://github.com'}/${own.repo}` : repo?.url
+      if (own) out.repo = own.name
+      if (baseUrl && prNum !== undefined) out.prUrl = `${baseUrl}/pull/${prNum}`
       if (environmentId && typeof t.childThreadId === 'string' && t.childThreadId)
         out.threadLink = `<t3-thread://v2/${environmentId}/${t.childThreadId}>`
-      const specUrl = specUrlOf(repo?.url, t.specPath, t.specSha)
+      const specUrl = specUrlOf(baseUrl, t.specPath, t.specSha)
       if (specUrl) out.specUrl = specUrl
       const d = Object.hasOwn(details, r.id) ? details[r.id] : undefined
       if (d) {

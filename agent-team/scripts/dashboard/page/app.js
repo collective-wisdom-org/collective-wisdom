@@ -322,6 +322,7 @@ export const marksColumn = (r) => {
 /** True when the ticket's owner and the viewer are both logins and differ (GitHub logins are case-insensitive). */
 export const foreign = (owner, viewer) => typeof owner === 'string' && typeof viewer === 'string' && owner !== '' && viewer !== '' && owner.toLowerCase() !== viewer.toLowerCase()
 /** The first line of every row: the ticket number, then `extra` (the thread copy button), then the title (left out when empty, so the id is not shown twice), then the owner badge or marks column (`ownerHtml`), which the page puts in its own column at the right end of the card. */
+const repoTag = (r) => (typeof r.repo === 'string' && r.repo ? `<span class="repo-tag">${esc(r.repo)}</span>` : '')
 const rowHead = (idHtml, title, extra = '', ownerHtml = '') => `<div class="head"><span class="id">${idHtml}</span>${extra}${title ? `<span class="title">${esc(title)}</span>` : ''}${ownerHtml}</div>`
 const metaLine = (parts) => parts.filter(Boolean).join(' \u00b7 ')
 
@@ -423,7 +424,7 @@ function ticket(r, { flat, attn, group, open, info, chiefLink, markTodo = false,
   ])
   const sw = panelSwitch('ticket', r.id, { gantt: r.gantt, view: viewOf(r.id, open, info), details: r.helper ? null : renderDetails(r, Date.now()), hideAgents: foreign(r.owner, viewer) })
   const cls = `ticket${attn ? ' attn' : ''}${compact ? ' compact' : ''}${blocked && flat ? ' blocked' : ''}${r.stale ? ' stale' : ''}`
-  const head = rowHead(r.helper ? 'Ticket helper' : link(r.issueUrl, r.id), r.title, copyButton(r.threadLink, { thread: true }), marksColumn(r))
+  const head = rowHead((r.helper ? 'Ticket helper' : link(r.issueUrl, r.id)) + (r.helper ? '' : repoTag(r)), r.title, copyButton(r.threadLink, { thread: true }), marksColumn(r))
   const actions = (action ? `<a class="action" href="${esc(action.url)}" target="_blank" rel="noopener noreferrer">${esc(action.label)}</a>` : '') + approveControls(r, chiefLink)
   return `<li class="${cls}">\n  ${head}\n  ${actions ? `<div class="actions">${actions}</div>\n  ` : ''}<div class="foot">${sw.control}${markTodo ? todoControl(r, chiefLink) : ''}<span class="meta">${meta}</span></div>${sw.panels}\n</li>`
 }

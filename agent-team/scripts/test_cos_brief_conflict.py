@@ -28,6 +28,6 @@ def test_pr_prints_conflict_line(monkeypatch, capsys, mergeable, shown):
           "comments": [], "mergeable": mergeable}
     monkeypatch.setattr(cos_brief, "gh_json", lambda *a: pr)
     monkeypatch.setattr(cos_brief, "own_login", lambda: "bot")
-    monkeypatch.setattr(cos_brief, "cost_line", lambda b: "cost: unknown")
+    monkeypatch.setattr(cos_brief, "cost_line", lambda b, rows=None: "cost: unknown")
     cos_brief.cmd_pr(type("A", (), {"number": 7, "head": None})())
     assert ("conflict: yes" in capsys.readouterr().out.splitlines()) == shown

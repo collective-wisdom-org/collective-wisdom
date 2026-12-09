@@ -2,8 +2,8 @@
 """Approval inputs for the Chief of Staff, read from GitHub in one call each.
 
 Usage:
-    ~/.collective-wisdom/scripts/cos_brief.py spec <path> <sha> [--branch B] [--next]
-    ~/.collective-wisdom/scripts/cos_brief.py pr <N> [--head SHA] [--lines] [--next]
+    ~/.collective-wisdom/scripts/cos_brief.py spec <path> <sha> [--branch B] [--ticket ID] [--file STATE] [--next]
+    ~/.collective-wisdom/scripts/cos_brief.py pr <N> [--head SHA] [--lines] [--ticket ID] [--file STATE] [--next]
 
 spec prints the spec's title, a blob link, its Goals, Non-goals and Calls I made
 sections (each capped at 40 lines) and the headings of its Design sections. The
@@ -30,6 +30,8 @@ the ticket in the branch name (<head><prefix>-N-...), or `cost: unknown` when th
 doesn't match, the script exits 2 or it takes over 30 seconds. Cost never makes pr exit 2.
 
 Read only: calls ~/.collective-wisdom/scripts/gh.sh with GET requests against the repo in docs/agents/project.md.
+--ticket ID (with --file, default the state file under the repo root) reads the ticket's repo instead when the ticket has a `repo` in state: its
+`<owner>/<repo>` and `Merge target branch` (project_config.ticket_scope). Without it, or for a ticket with no `repo`, this repo is read.
 Exits 2 with a one-line "cos_brief: ..." message when a read fails.
 """
 
@@ -43,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 import ci_review  # noqa: E402
+import cos_state  # noqa: E402
 import project_config  # noqa: E402
 
 REPO = project_config.repo()  # <owner>/<repo> from docs/agents/project.md, None without a Repo row
@@ -102,6 +105,24 @@ def gh(*args):
 def own_login():
     """The account running gh: the only login whose PR comments count as the team's."""
     return gh("api", "user", "-q", ".login").strip()
+
+
+def ticket_repo(args):
+    """(`<owner>/<repo>`, rows) for the ticket --ticket names, or (REPO, None) for this repo. rows are the ticket repo's project.md rows."""
+    tid = getattr(args, "ticket", None)
+    if tid is None:
+        return REPO, None
+    try:
+        info = cos_state.load(getattr(args, "file", None) or cos_state.DEFAULT_FILE)["tickets"].get(tid)
+        rows = project_config.ticket_scope(info)[0] if isinstance(info, dict) else None
+    except (SystemExit, KeyError, TypeError, AttributeError):
+        die(f"cannot read the repo of {tid} in state")
+    if rows is None:
+        return REPO, None
+    repo = project_config.repo(rows)
+    if repo is None:
+        die(f"the project.md of {tid}'s repo has no `<owner>/<repo>` in its Repo row")
+    return repo, rows
 
 
 def gh_json(*args):
@@ -186,8 +207,9 @@ def cmd_spec(args):
     branch = args.branch
     if branch is not None and not REF_RE.match(branch):
         die(f"bad branch {branch!r}")
+    repo = ticket_repo(args)[0]
     try:
-        data = gh_json("api", f"repos/{REPO}/contents/{path}?ref={sha}")
+        data = gh_json("api", f"repos/{repo}/contents/{path}?ref={sha}")
         if not isinstance(data, dict) or data.get("encoding") != "base64":
             raise ReadError("not a file")
         text = base64.b64decode(data["content"]).decode("utf-8")
@@ -197,7 +219,7 @@ def cmd_spec(args):
     out = [
         f"spec {path} @ {sha[:7]}",
         f"title: {title or '(missing)'}",
-        f"link: https://github.com/{REPO}/blob/{branch or sha}/{path}",
+        f"link: https://github.com/{repo}/blob/{branch or sha}/{path}",
     ]
     for name in SECTIONS:
         out.append(f"## {name}")
@@ -286,17 +308,17 @@ def moved_note(oid, comments, login):
     return (m, found) if m and oid.startswith(m.group(1).lower()) else None
 
 
-def moved_line(oid, comments, login):
-    """Line for the latest `Head moved to` note when it names the current head."""
+def moved_line(oid, comments, login, target=None):
+    """Line for the latest `Head moved to` note when it names the current head. target is the merge target branch of the ticket's repo, when not this repo's."""
     note = moved_note(oid, comments, login)
     if not note:
         return None
     m, found = note
-    how = "by docs-file changes only" if m.group(2) else "by the docs check fix commit" if m.group(3) else f"by merging {project_config.target_branch()}"
+    how = "by docs-file changes only" if m.group(2) else "by the docs check fix commit" if m.group(3) else f"by merging {target or project_config.target_branch()}"
     return f"head moved {how} since {m.group(4)[:7].lower()}; reviews stand {found.get('url', '')}"
 
 
-def moved_suffix(oid, comments, login):
+def moved_suffix(oid, comments, login, target=None):
     """` (head moved by ... since <short SHA>...)` for the Reviews line, from the note moved_line reads, or None."""
     note = moved_note(oid, comments, login)
     if not note:
@@ -307,7 +329,7 @@ def moved_suffix(oid, comments, login):
         return f" (head moved by docs-file changes only since {since})"
     if m.group(3):
         return f" (head moved by the docs check fix commit only since {since}; PR diff changed only in living docs)"
-    return f" (head moved by a {project_config.target_branch()} merge only since {since}; PR diff unchanged)"
+    return f" (head moved by a {target or project_config.target_branch()} merge only since {since}; PR diff unchanged)"
 
 
 def reviews_text(comments, suffix):
@@ -366,14 +388,14 @@ def migration_numbers(paths):
 FILES_CAP = 100  # most files `gh pr view/list --json files` returns
 
 
-def migrations_line(n, nums):
+def migrations_line(n, nums, repo=None, target=None):
     if not nums:
         return "migrations: none"
-    target = project_config.target_branch()
+    repo, target = repo or REPO, target or project_config.target_branch()
     try:
-        others = gh_json("pr", "list", "--repo", REPO, "--state", "open", "--limit", "100",
+        others = gh_json("pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
                          "--json", "number,files")
-        target_files = gh_json("api", f"repos/{REPO}/contents/{MIGRATIONS_DIR}?ref={target}")
+        target_files = gh_json("api", f"repos/{repo}/contents/{MIGRATIONS_DIR}?ref={target}")
     except ReadError:
         die(f"cannot read PR #{n}")
     clashes = []
@@ -397,9 +419,10 @@ def migrations_line(n, nums):
     return line
 
 
-def cost_line(branch):
-    """`cost: <agent_usage.py --ticket line>`, or `cost: unknown` for any failure."""
-    m = BRANCH_RE.match(branch or "")
+def cost_line(branch, rows=None):
+    """`cost: <agent_usage.py --ticket line>`, or `cost: unknown` for any failure. rows: the ticket repo's project.md, whose branch heads count."""
+    heads = BRANCH_RE if rows is None else re.compile(f"^{project_config.branch_heads_re(rows)}([A-Za-z]+-[0-9]+)(?:-|$)")
+    m = heads.match(branch or "")
     if m:
         try:
             r = subprocess.run([sys.executable, USAGE, "--ticket", m.group(1).upper()],
@@ -411,13 +434,13 @@ def cost_line(branch):
     return "cost: unknown"
 
 
-def ci_lines(n, oid, rollup, lines=None):
+def ci_lines(n, oid, rollup, lines=None, rows=None):
     """The `ci:` and `ci-review:` lines that stand in for the two review lines in ci mode.
 
     `lines`, a list, gets the `reviews:` text for --lines.
     """
     try:
-        bot, result = ci_review.read(n, lambda *a: gh(*a))
+        bot, result = ci_review.read(n, lambda *a: gh(*a), rows)
     except (ci_review.CiError, ReadError) as e:
         die(f"cannot read CI review of PR #{n}: {e}")
     green = checks_green(rollup)
@@ -429,12 +452,14 @@ def ci_lines(n, oid, rollup, lines=None):
 
 def cmd_pr(args):
     n = args.number
+    repo, rows = ticket_repo(args)
     try:
-        mode = project_config.review_mode()
+        mode = project_config.review_mode(rows)
     except SystemExit as e:
         die(str(e))
+    target = None if rows is None else project_config.target_branch(rows)  # None: this repo's, read where it is used
     try:
-        pr = gh_json("pr", "view", str(n), "--repo", REPO, "--json",
+        pr = gh_json("pr", "view", str(n), "--repo", repo, "--json",
                      "url,title,headRefOid,headRefName,files,statusCheckRollup,comments,mergeable")
     except ReadError:
         die(f"cannot read PR #{n}")
@@ -456,7 +481,7 @@ def cmd_pr(args):
     if mode == "agents":
         try:
             login = own_login()
-            moved = moved_line(oid, comments, login)
+            moved = moved_line(oid, comments, login, target)
         except ReadError:
             die(f"cannot read PR #{n}")
     flag = resolved_flag(oid, comments, login) if login else None
@@ -466,20 +491,20 @@ def cmd_pr(args):
         f"url: {pr.get('url', '')}",
         f"head: {head}",
         check_summary(pr.get("statusCheckRollup")),
-        *(ci_lines(n, oid, pr.get("statusCheckRollup"), ci_text) if mode == "ci" else [
+        *(ci_lines(n, oid, pr.get("statusCheckRollup"), ci_text, rows) if mode == "ci" else [
             review_line("code review", "## Code review", comments),
             review_line("security review", "## Security review", comments),
         ]),
         *([moved] if moved else []),
         *(["conflict: yes"] if pr.get("mergeable") == "CONFLICTING" else []),
         *([flag] if flag else []),
-        cost_line(pr.get("headRefName")),
+        cost_line(pr.get("headRefName"), rows),
         f"files: {len(paths)}{'+' if len(paths) >= FILES_CAP else ''} (" + ", ".join(f"{a} {c}" for a, c in by_count) + ")",
         *flags_for(paths),
-        migrations_line(n, migration_numbers(paths)),
+        migrations_line(n, migration_numbers(paths), repo, target),
     ]
     if getattr(args, "lines", False):
-        text = ci_text[0] if mode == "ci" else reviews_text(comments, moved_suffix(oid, comments, login) if login else None)
+        text = ci_text[0] if mode == "ci" else reviews_text(comments, moved_suffix(oid, comments, login, target) if login else None)
         out += [f"reviews: {text}", f"size: {'small' if len(paths) <= SMALL_FILES else 'large'}"]
     if getattr(args, "nxt", False):
         # PR title, file paths, check names and review text are untrusted: under --next control characters and line separators become spaces,
@@ -498,12 +523,16 @@ def main():
     sp.add_argument("path")
     sp.add_argument("sha")
     sp.add_argument("--branch")
+    sp.add_argument("--ticket")
+    sp.add_argument("--file", type=Path)
     sp.add_argument("--next", dest="nxt", action="store_true")
     sp.set_defaults(fn=cmd_spec)
     pp = sub.add_parser("pr")
     pp.add_argument("number", type=int)
     pp.add_argument("--head")
     pp.add_argument("--lines", action="store_true")
+    pp.add_argument("--ticket")
+    pp.add_argument("--file", type=Path)
     pp.add_argument("--next", dest="nxt", action="store_true")
     pp.set_defaults(fn=cmd_pr)
     args = ap.parse_args()

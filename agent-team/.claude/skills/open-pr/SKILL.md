@@ -56,7 +56,7 @@ Follow **superpowers-project-memory** § PR checklist, except: before `gh pr cre
 Follow the **creating-pr** skill end to end, with these overlays:
 
 - Its `gh` calls are `~/.collective-wisdom/scripts/gh.sh`; pushes use the user's own gh auth.
-- PR body: link **<PREFIX>-N** (`ticket-url`) and the spec path; add `## Release note` when notes are on (§ Closeout docs), `## Proof`, and `Context size: <before> to <after> characters (<net> from <target>)` from the compaction totals (`Context size: pass skipped (<reason>)` when it skipped); the as-built path only when one exists. With the `Tracker` row `github`, add `Closes #N` (for another merge target branch, `merge-pr`'s `set-state` Done closes it).
+- PR body: link **<PREFIX>-N** (`ticket-url`) and the spec path; add `## Release note` when notes are on (§ Closeout docs), `## Proof`, and `Context size: <before> to <after> characters (<net> from <target>)` from the compaction totals (`Context size: pass skipped (<reason>)` when it skipped); the as-built path only when one exists. With a `Board home:` line, the link and the **In Review** move follow `ship-loop` § Repo invariants and the body has no `Closes` line. With the `Tracker` row `github`, add `Closes #N` (for another merge target branch, `merge-pr`'s `set-state` Done closes it).
 - `set-state` the linked ticket to **In Review** when the tracker is available. Wait for CI per `ship-loop` § CI waits.
 
 ### Closeout docs

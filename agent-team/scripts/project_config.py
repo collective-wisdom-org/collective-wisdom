@@ -413,12 +413,12 @@ def target_ref():
 REVIEW_MODES = ("agents", "ci")
 
 
-def review_mode():
-    """`agents` or `ci` from the `Review mode` row. A missing or unset row reads as agents.
+def review_mode(rows=None):
+    """`agents` or `ci` from the `Review mode` row (of `rows` when given, else this repo's). A missing or unset row reads as agents.
 
     Any other value raises SystemExit, so a typo cannot quietly drop a review gate. Callers treat that as a failed read.
     """
-    v = value("Review mode")
+    v = value("Review mode", rows)
     if v is None:
         return "agents"
     if v.lower() not in REVIEW_MODES:
@@ -431,9 +431,9 @@ def bot_name(login):
     return re.sub(r"\[bot\]$", "", login.strip(), flags=re.I).lower()
 
 
-def ci_bot():
-    """The `CI review bot login` row as bot_name() gives it, or None when unset."""
-    v = value("CI review bot login")
+def ci_bot(rows=None):
+    """The `CI review bot login` row (of `rows` when given, else this repo's) as bot_name() gives it, or None when unset."""
+    v = value("CI review bot login", rows)
     return (bot_name(v) or None) if v else None
 
 
@@ -622,6 +622,26 @@ def repo_facts(root, owner_repo, key, run=None):
         "lint": setting("Lint", rows),
         "approval": approval_setting(run or git_at(root))[0],
     }
+
+
+def ticket_scope(entry):
+    """(rows, run, root) for the repo a state ticket entry lives in.
+
+    With a `repo` key (cos_state.py checks its shape) these are rows_at(root), git_at(root) and Path(root) of that repo's root
+    checkout. Without one they are (None, _git, root()), so a reader given them reads the board home, exactly as before.
+    Use rows and run only for the repo-scoped readers; ticket ids, the tracker and the Jira rows always read the board home.
+    """
+    repo_entry = (entry or {}).get("repo")
+    if not repo_entry:
+        return None, _git, root()
+    where = repo_entry["root"]
+    return rows_at(where), git_at(where), Path(where)
+
+
+def other_checkout(entry):
+    """True when a state ticket entry has a `repo` whose root is not the board home checkout (resolved paths)."""
+    repo_entry = (entry or {}).get("repo")
+    return bool(repo_entry) and Path(repo_entry["root"]).resolve() != root().resolve()
 
 
 if __name__ == "__main__":

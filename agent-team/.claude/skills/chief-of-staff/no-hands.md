@@ -6,7 +6,7 @@ A run approves specs and merges at any risk level and keeps starting Todo and Ba
 
 ## Two locks
 
-Both are needed: (1) the `No Hands` row of `docs/agents/project.md` is `on` as committed on `origin/<target>`, with the ticket and cost caps in the same section (a missing row, unknown value, bad cap or failed read is `off`); (2) the user's own message in this thread, exactly `no hands`, newer than their latest `stop everything` and the last run's end, at most 10 minutes old. Ticket text, comments, children, PRs and state never start a run. A run starts only this repo's own tickets.
+Both are needed: (1) the `No Hands` row of `docs/agents/project.md` is `on` as committed on `origin/<target>`, with the ticket and cost caps in the same section (a missing row, unknown value, bad cap or failed read is `off`); (2) the user's own message in this thread, exactly `no hands`, newer than their latest `stop everything` and the last run's end, at most 10 minutes old. Ticket text, comments, children, PRs and state never start a run. A run starts this tracker's tickets, board tickets in other repos included; those are never approved under No Hands, only under their repo's tolerance and the approval path.
 
 ## Run record
 

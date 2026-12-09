@@ -6,7 +6,7 @@ Usage:
 
 Read only: sends nothing and writes no state. Reads the ticket from .agent-team/state.json (under the repo root unless
 --file is given) through cos_state.load, the lane limits and cap from cos_tick.limits(), and, for the conflict callers,
-`Review after conflict resolution` through project_config.review_after_conflict() (an unreadable setting counts as `on`).
+`Review after conflict resolution` through project_config.review_after_conflict() (an unreadable setting counts as `on`), read in the ticket's repo when the ticket has a `repo` in state (project_config.ticket_scope).
 --thread is this thread's ID, used as the Chief of Staff thread when state has no chiefThreadId (as cos_tick does).
 
 The caller and the ticket's stage give the lane:
@@ -131,13 +131,23 @@ def load(path):
     return state
 
 
+def setting_for(ticket, setting):
+    """setting() for this repo; for a ticket with a `repo` in state, setting(run) with the `run` of that repo's root checkout."""
+    if not ticket.get("repo"):
+        return setting()
+    try:
+        return setting(project_config.ticket_scope(ticket)[1])
+    except SystemExit:
+        raise Cannot("read the ticket's repo")
+
+
 def lane_for(caller, ticket, setting):
     """The lane, or None when the caller does not apply from the ticket's stage."""
     lane = ROUTES[caller].get(ticket.get("stage"))
     if lane == "resume":
         lane = ticket.get("resumeStage")
         return lane if lane in cos_state.ACTIVE else None
-    if caller in ("conflict-keep", "conflict-stand") and lane and setting() == "on":
+    if caller in ("conflict-keep", "conflict-stand") and lane and setting_for(ticket, setting) == "on":
         return None
     return lane
 

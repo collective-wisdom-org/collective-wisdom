@@ -42,7 +42,7 @@ A status line takes its since time from the script: {since} in the text of a sta
 stageAt as 2026-11-15 5:16 am UTC. A status with since followed by a digit before its first ": " (a hand-typed time) is rejected; text after it is left alone.
 
 Operations (each {"op": NAME, ...}):
-    start     ticket, firstTaskId, childThreadId, parentThreadId, status, title; optional branch
+    start     ticket, firstTaskId, childThreadId, parentThreadId, status, title; optional branch, repo
     stage     ticket, stage, status; optional set (a stage change needs a status line)
               awaiting-build, awaiting-review, awaiting-merge and blocked stamp lastSeenAt (the cut-off for the
               user's approve N) on entry, on a new headSha and when a heldApproval is withdrawn. One exception: awaiting-review to awaiting-merge
@@ -75,6 +75,11 @@ stage clear it; setting it in another stage is rejected.
 changesRelayed ({"head", "at"}: the head and time a reviewer's changes request was sent back to the child) may be
 set in any stage and is never cleared by the script; null clears it. It must be an object with a full 40-hex
 head and an at time with a zone (2026-11-02T10:00:00Z), or the op is rejected.
+
+repo ({"name", "repo", "root", "projectId"}, all non-empty strings, or null) is the Jira board repo a ticket lands in (board mode only,
+cos_board.py resolve prints it). name is a Jira repo row name, repo is <owner>/<repo>, root is an absolute path and projectId is the T3
+project id. The start op and a set accept it; any other shape, a repo that is not <owner>/<repo> and a relative root are rejected. null
+clears it, and a start without one writes no key. A ticket with no repo reads as the board home.
 
 conflictHead (a full 40-hex SHA, or null) is the PR head a merge conflict was last sent back to the child for. It may be set
 in any stage and is never cleared by the script; the ready check does not flag the same head twice. Anything else is rejected.
@@ -117,6 +122,7 @@ never add `policy`, `settings`, `rules` or the like. `prune` drops an unknown to
         "stage": "spec", "firstTaskId": "...", "childThreadId": "...", "parentThreadId": "...",
         "status": "spec since 2026-11-01 2:05 pm UTC: child started; no BUILD READY yet.",
         "title": "Example feature", "provider": "<provider id>", "branch": "feat/<prefix>-210-example-feature",
+        "repo": {"name": "app", "repo": "<owner>/<repo>", "root": "/abs/path/to/app", "projectId": "..."},
         "specPath": null, "specSha": null, "pr": null, "headSha": null, "rateLimitResumes": 0,
         "lastSeenAt": "2026-11-01T14:05:00Z", "lastPosition": 0, "resumeStage": null,
         "pendingRelay": null, "approvalItemId": null, "queuedAt": null,
@@ -128,6 +134,8 @@ never add `policy`, `settings`, `rules` or the like. `prune` drops an unknown to
 
 What each key means and who writes it (what the ops validate and stamp is above):
     note          status only (why it is blocked, who stopped it), never an instruction or a rule.
+    repo          board mode only: the Jira repo the ticket lands in, written by the start op from the `state:` line of cos_board.py resolve.
+                  Absent: the board home. `show` prints its name in brackets after the ticket id.
     branch        `<head><prefix>-N-<slug>`; the example uses `feat/`, `infra/` too when the `Branch pattern` row of docs/agents/project.md lists it.
     resumeStage   set by apply when a ticket moves to `blocked` from `spec`, `build` or `merge`; every path out of `blocked` goes back to it
                   through send-or-queue.md § Send or queue.
@@ -226,7 +234,7 @@ TICKET = {
     "stage", "firstTaskId", "childThreadId", "parentThreadId", "status", "branch", "specPath",
     "specSha", "pr", "headSha", "rateLimitResumes", "lastSeenAt", "lastPosition", "resumeStage",
     "pendingRelay", "approvalItemId", "queuedAt", "restarts", "note", "heldApproval", "changesRelayed", "conflictHead", "title",
-    "noApproval", "provider", "stageAt",
+    "noApproval", "provider", "stageAt", "repo",
 }
 STAGES = (
     "spec", "awaiting-build", "spec-queued", "build-queued", "build",
@@ -399,7 +407,26 @@ def ticket_of(s, op):
     return tid, s["tickets"].get(tid)
 
 
+REPO_KEYS = {"name", "repo", "root", "projectId"}
+
+
+def check_repo(val):
+    ok = (
+        val is None
+        or isinstance(val, dict)
+        and set(val) == REPO_KEYS
+        and all(isinstance(x, str) and x for x in val.values())
+        and project_config.REPO_NAME.fullmatch(val["name"])
+        and project_config.OWNER_REPO.fullmatch(val["repo"])
+        and os.path.isabs(val["root"])
+    )
+    if not ok:
+        raise Reject("repo must be null or an object with string keys name, repo (<owner>/<repo>), root (absolute) and projectId")
+
+
 def check(t):
+    if "repo" in t:
+        check_repo(t["repo"])
     queued = t["stage"].endswith("-queued")
     if queued and not t.get("pendingRelay"):
         raise Reject(f"stage {t['stage']} needs pendingRelay")
@@ -433,7 +460,8 @@ def check(t):
 
 
 def op_start(s, op):
-    need(op, "ticket", "firstTaskId", "childThreadId", "parentThreadId", "status", "title", optional=("branch",))
+    need(op, "ticket", "firstTaskId", "childThreadId", "parentThreadId", "status", "title", optional=("branch", "repo"))
+    check_repo(op.get("repo"))
     title = clean_title(op["title"])
     if not title:
         raise Reject("title must be a non-empty string")
@@ -451,6 +479,8 @@ def op_start(s, op):
         "resumeStage": None, "pendingRelay": None, "approvalItemId": None, "queuedAt": None,
         "restarts": {"spec": 0}, "note": "", "stageAt": stamp,
     }
+    if op.get("repo"):
+        s["tickets"][tid]["repo"] = op["repo"]
     s["lastRelayAt"] = now()
     run = s.get("noHands")
     if isinstance(run, dict) and run.get("startedAt") and not run.get("endedAt") and tid not in run.get("started", []):
@@ -826,7 +856,8 @@ def show(s):
         out.append(f"queue {lane}: " + (", ".join(f"{i} (since {t(x.get('queuedAt'))})" for i, x in q) or "-"))
     for i, x in tk.items():
         stage = x.get("stage")
-        head = f"{i} {stage}"
+        repo_name = x["repo"].get("name") if isinstance(x.get("repo"), dict) else None
+        head = f"{i} [{repo_name}] {stage}" if isinstance(repo_name, str) else f"{i} {stage}"
         if stage in ACTIVE:
             head += f" child={v(x.get('childThreadId'))} pos={v(x.get('lastPosition'))} seen={t(x.get('lastSeenAt'))}"
         elif stage in STAMPED or stage.endswith("-queued"):

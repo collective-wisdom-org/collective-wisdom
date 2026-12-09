@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { createTrackerLists } from './lists.ts'
 import { parseMerged } from './merged.ts'
 import { idForNumber, jiraKeysFromProject, retiredFromProject } from './titles.ts'
-import { buildApi, cleanTeamSnapshot, ledgerSessions, teamSessions, parseWorktrees, repoUrlFromProject, trackerLinksFromProject } from './api.ts'
+import { buildApi, cleanTeamSnapshot, homePr, ledgerSessions, teamSessions, parseWorktrees, repoUrlFromProject, trackerLinksFromProject } from './api.ts'
 import { applyEvent, cursorSnapshot, emptyState } from '../../../mods/agent-gantt/hooks/cursor.ts'
 
 const NOW = 1_800_000_000_000
@@ -27,6 +27,38 @@ test('a build row links its open PR until state has pr, and state wins', () => {
     ['other ticket', { pr: null }, { 'CW-2': 7 }, undefined],
   ]
   for (const [name, extra, openPrs, want] of cases) assert.equal(firstRow({ state: stateOf('CW-1', extra), openPrs }).prUrl, want, name)
+})
+
+test('a ticket with a valid repo gets its repo name and its own repo PR link; any other repo value changes nothing', () => {
+  // `branch`: state has no pr, and the board home's open PR search found one for the ticket id.
+  const cases: [string, unknown, string | undefined, string | undefined, 'branch'?][] = [
+    ['valid', { name: 'api', repo: 'o/api', root: '/x', projectId: 'p' }, 'api', 'https://github.com/o/api/pull/7'],
+    ['absent', undefined, undefined, 'https://github.com/o/r/pull/7'],
+    ['not an object', 'o/api', undefined, 'https://github.com/o/r/pull/7'],
+    ['no name', { repo: 'o/api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['bad repo', { name: 'api', repo: 'api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['hostile repo', { name: 'api', repo: 'o/api/../../x?y' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['dot owner', { name: 'api', repo: '../api' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['dot name', { name: 'api', repo: 'o/..' }, undefined, 'https://github.com/o/r/pull/7'],
+    ['other repo, branch PR', { name: 'api', repo: 'o/api' }, 'api', undefined, 'branch'],
+    ['same repo, branch PR', { name: 'r', repo: 'O/R' }, 'r', 'https://github.com/O/R/pull/7', 'branch'],
+    ['no repo, branch PR', undefined, undefined, 'https://github.com/o/r/pull/7', 'branch'],
+  ]
+  for (const [name, repo, want, pr, branch] of cases) {
+    const r = firstRow({ state: stateOf('CW-1', { pr: branch ? null : 7, ...(repo === undefined ? {} : { repo }) }), openPrs: branch ? { 'CW-1': 7 } : {}, openOwners: { 'CW-1': 'pr-author' }, issueOwners: { 'CW-1': 'issue-author' } })
+    assert.equal(r.repo, want, name)
+    assert.equal(r.prUrl, pr, name)
+    assert.equal(r.owner, name.startsWith('other repo') || name === 'valid' ? 'issue-author' : 'pr-author', name)
+  }
+})
+
+test('only a ticket of the board home repo has its PR read there', () => {
+  const cases: [string, unknown, number | undefined][] = [
+    ['other repo', { name: 'api', repo: 'o/api' }, undefined],
+    ['same repo, other case', { name: 'r', repo: 'O/R' }, 7],
+    ['no repo', undefined, 7],
+  ]
+  for (const [name, repo, want] of cases) assert.equal(homePr({ pr: 7, repo }, 'o/r'), want, name)
 })
 
 test('whitelist: free text and relay never reach the api', () => {

@@ -23,8 +23,8 @@ def fake_pr(monkeypatch, mergeable):
           "comments": [], "mergeable": mergeable}
     monkeypatch.setattr(cos_brief, "gh_json", lambda *a: pr)
     monkeypatch.setattr(cos_brief, "own_login", lambda: "me")
-    monkeypatch.setattr(cos_brief, "cost_line", lambda b: "cost: unknown")
-    monkeypatch.setattr(cos_brief.project_config, "review_mode", lambda: "agents")
+    monkeypatch.setattr(cos_brief, "cost_line", lambda b, rows=None: "cost: unknown")
+    monkeypatch.setattr(cos_brief.project_config, "review_mode", lambda rows=None: "agents")
     monkeypatch.setattr(cos_brief.project_config, "target_branch", lambda: "main")
 
 

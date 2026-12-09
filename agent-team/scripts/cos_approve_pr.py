@@ -12,6 +12,11 @@ mapped GitHub login. It writes nothing: exit 0 is the proof the Chief of Staff n
 Gates, in order; the first failure stops: root checkout, state, the user's message (~/.collective-wisdom/scripts/cos_user_check.py latest),
 gh login, PR facts (open, not a draft, based on the merge target branch), head.
 
+A ticket with a `repo` in state is read in that repo (project_config.ticket_scope): its gh and git calls run in its root checkout, and its
+`Merge target branch`, `Approval risk tolerance` and CODEOWNERS are its own. The root checkout gate, user.md and the No Hands run stay this repo's.
+No Hands never applies to a ticket whose `repo` is another checkout (project_config.other_checkout): its tolerance and the approval path do.
+A ticket with none reads this repo, as before.
+
 With --auto the user's message is not read. Every other gate runs, and the script also needs the approval rule to say
 auto (the Risk tail of the ticket's status line in state, and the `Approval risk tolerance` on origin/<merge target branch>; see
 ~/.collective-wisdom/scripts/approval_policy.py), no PR file on the approval path, no renamed file, and no `flag:` or migration file (~/.collective-wisdom/scripts/cos_brief.py).
@@ -96,7 +101,7 @@ def read_state(tid, auto=False):
         raise Stop("ticket has no full headSha in the state file")
     if not auto and (not thread or not isinstance(seen, str) or not cos_user_check.valid_after(seen)):
         raise Stop("state file has no chiefThreadId or no usable lastSeenAt")
-    return pr, sha, seen, thread, status
+    return pr, sha, seen, thread, status, t
 
 
 def user_said(db, thread, n, seen):
@@ -122,15 +127,17 @@ def read_gh(run, pr, auto=False):
     return login, facts
 
 
-def auto_gate(status, files, f=None, login="", tid=None):
+def auto_gate(status, files, f=None, login="", tid=None, setting=None, other=False):
     """Return (tolerance, level) when the rule says auto and nothing in the PR needs the user, else raise Stop.
 
     While a No Hands run is active and tid is a ticket it started, the tolerance is not read, any level is auto, and the hands
     path replaces the approval path. Any other ticket (in flight when the run began) uses the tolerance and the approval path.
+    setting gives the tolerance as (tolerance, note); the default is this repo's, a ticket in another repo passes that repo's.
+    other: the ticket is in another checkout, so No Hands never applies.
     """
-    hands = approval_policy.no_hands.active(ticket=tid)
+    hands = not other and approval_policy.no_hands.active(ticket=tid)
     level = approval_policy.risk_level(status)
-    tolerance, note = ("No Hands", "") if hands else project_config.approval_setting()
+    tolerance, note = ("No Hands", "") if hands else (setting or project_config.approval_setting)()
     auto, why = approval_policy.decide(tolerance, level, hands)
     if not auto:
         raise Stop(f"the user decides: {why}{'; ' + note if note else ''}")
@@ -158,7 +165,7 @@ def approve(tid, run, auto=False):
     pre, num = tid.rsplit("-", 1)
     n = tid if pre in project_config.jira_keys()[1:] else str(int(num))  # a non-home Jira key needs the full id, as ABC-12 and DEF-12 can both exist
     check_root(run)
-    pr, sha, seen, thread, status = read_state(tid, auto)
+    pr, sha, seen, thread, status, t = read_state(tid, auto)
     snippet = "" if auto else user_said(cos_user_check.DEFAULT_DB, thread, n, seen)
     try:
         owner = user_config.login(ROOT)
@@ -167,11 +174,14 @@ def approve(tid, run, auto=False):
     if not owner:
         raise Cannot("read this repo's GitHub login from user.md")
     try:
-        target = project_config.target_branch()
+        rows, git_run, root = project_config.ticket_scope(t)
+        target = project_config.target_branch(rows)
     except SystemExit:
         raise Cannot("read the Merge target branch row of project.md")
+    if rows is not None:  # a ticket in another repo: its gh and git calls run in its root checkout
+        board_run, run = run, lambda cmd, **kw: board_run(cmd, cwd=root, **kw)
     login, f = read_gh(run, pr, auto)
-    if login.lower() not in [owner.lower(), *merge_pr.codeowners(run)]:
+    if login.lower() not in [owner.lower(), *(merge_pr.codeowners(run) if rows is None else merge_pr.codeowners(run, root, rows))]:
         raise Stop(f"gh is signed in as {login}, not {owner}, the login user.md maps to this repo")
     if f["state"] != "OPEN":
         raise Stop(f"PR is {'closed' if f['state'] == 'CLOSED' else f['state'].lower()}")
@@ -184,7 +194,7 @@ def approve(tid, run, auto=False):
     if f["headRefOid"] != sha:
         raise Stop(f"head {f['headRefOid']} is not the approved head {sha}")
     if auto:
-        tolerance, level = auto_gate(status, f["files"], f, login, tid)
+        tolerance, level = auto_gate(status, f["files"], f, login, tid, None if rows is None else lambda: project_config.approval_setting(git_run), project_config.other_checkout(t))
         return f"cos-approve: auto-approved #{pr} at {sha} under {tolerance} (Risk: {level or 'unrated'})"
     return f'cos-approve: verified approve {n} for #{pr} at {sha} (user wrote: "{snippet}")'
 

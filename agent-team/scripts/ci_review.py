@@ -70,15 +70,15 @@ def gh(*args):
     return p.stdout
 
 
-def setup():
-    """The bot login when project.md is in ci mode with a bot; raise CiError otherwise."""
+def setup(rows=None):
+    """The bot login when project.md (the `rows` given, else this repo's) is in ci mode with a bot; raise CiError otherwise."""
     try:
-        mode = project_config.review_mode()
+        mode = project_config.review_mode(rows)
     except SystemExit as e:
         raise CiError(str(e))
     if mode != "ci":
         raise CiError("project.md Review mode is not ci")
-    bot = project_config.ci_bot()
+    bot = project_config.ci_bot(rows)
     if not bot:
         raise CiError("project.md Review mode is ci but has no CI review bot login")
     return bot
@@ -87,13 +87,14 @@ def setup():
 _ROW = object()
 
 
-def fetch(pr, run=gh, repo=_ROW):
+def fetch(pr, run=gh, repo=_ROW, rows=None):
     """Every review thread of PR `pr` as raw GraphQL nodes. `run(*gh args)` returns stdout. Raises CiError.
 
     `repo` is `<owner>/<repo>`; by default the project.md Repo row. None means gh's own `:owner` and `:repo`
     (the current checkout's remote), which the merge gate uses so it reads the repo it merges into.
+    `rows` are another repo's project.md rows, whose Repo row the default reads.
     """
-    repo = project_config.repo() if repo is _ROW else repo
+    repo = project_config.repo(rows) if repo is _ROW else repo
     owner, name = repo.split("/") if repo else (":owner", ":repo")
     flag = "-f" if repo else "-F"  # -F fills the placeholders; -f keeps a numeric-looking name a string
     threads, after = [], None
@@ -154,10 +155,10 @@ def summary(pr, bot, result):
     return f"ci-review: #{pr} {bot}: {result['fixed']} fixed, {result['answered']} answered and resolved, {len(result['unresolved'])} unresolved"
 
 
-def read(pr, run=gh):
-    """(bot, classify() result) for PR `pr`. Raises CiError."""
-    bot = setup()
-    threads = fetch(pr, run)
+def read(pr, run=gh, rows=None):
+    """(bot, classify() result) for PR `pr`, in the repo of `rows` when given. Raises CiError."""
+    bot = setup(rows)
+    threads = fetch(pr, run, rows=rows)
     try:
         return bot, classify(threads, bot)
     except (TypeError, AttributeError):

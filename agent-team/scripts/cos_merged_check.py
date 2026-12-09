@@ -17,6 +17,8 @@ then "merged-check: <C> checked, <M> merged". --apply writes a merged op for eac
 merged line, in one cos_state.apply_file call. Exit 0 when nothing merged, 1 when
 at least one ticket merged, 2 when the check did not run (gh failed or timed out,
 bad JSON, state unreadable). On exit 2 nothing is written.
+A ticket with a `repo` in state is looked up in that repo (project_config.ticket_scope): one `gh.sh pr list` runs in each distinct root checkout
+among the candidates (--prs FILE is read once for all), and the branch fallback uses that repo's branch heads. A ticket with none reads this repo.
 """
 
 import argparse
@@ -55,7 +57,7 @@ def load_state(path):
     return state
 
 
-def load_prs(path):
+def load_prs(path, cwd=ROOT):
     if path:
         try:
             raw = Path(path).read_text()
@@ -67,7 +69,7 @@ def load_prs(path):
             "--limit", "20", "--json", "number,headRefName,mergedAt",
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, cwd=ROOT)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, cwd=cwd)
         except subprocess.TimeoutExpired:
             fail("gh timed out")
         except OSError:
@@ -108,28 +110,39 @@ def candidates(state):
             yield tid, info
 
 
-def same_branch(tid, info, head):
+def same_branch(tid, info, head, rows=None):
     branch = info.get("branch")
     if branch:
         return head == branch
-    return head.startswith(tuple(f"{h}{tid.lower()}-" for h in project_config.branch_heads()))
+    return head.startswith(tuple(f"{h}{tid.lower()}-" for h in project_config.branch_heads(rows)))
 
 
 def run(state_file, prs_file=None, apply=False):
     """(lines, merged): merged is [(ticket, pr)]. Calls fail() (exit 2) when the check can't run;
     nothing is written then."""
     state = load_state(state_file)
-    prs = load_prs(prs_file)
+    found = []  # (ticket, info, rows, root) for each candidate
+    for tid, info in candidates(state):
+        try:
+            rows, _, where = project_config.ticket_scope(info)
+        except SystemExit:
+            fail("unreadable repo config")
+        found.append((tid, info, rows, where))
+    # one PR list per distinct root checkout; --prs FILE stands in for all of them
+    roots = list(dict.fromkeys(w for *_, w in found)) or [ROOT]
+    from_file = load_prs(prs_file) if prs_file else None
+    lists = {w: from_file if prs_file else load_prs(None, w) for w in roots}
 
     lines, ops = [], []
-    for tid, info in candidates(state):
+    for tid, info, rows, where in found:
         n = info["pr"]
+        prs = lists[where]
         pr = prs.get(n)
         if pr is None:
             lines.append(f"open {tid} #{n}")
         elif not readable(pr):
             lines.append(f"unreadable {tid} #{n}")
-        elif not same_branch(tid, info, pr["headRefName"]):
+        elif not same_branch(tid, info, pr["headRefName"], rows):
             lines.append(f"mismatch {tid} #{n} head {pr['headRefName']}")
         else:
             lines.append(f"merged {tid} #{n} at {pr['mergedAt']}")

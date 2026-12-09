@@ -59,6 +59,7 @@ ul.cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%
 .head { display:flex; align-items:flex-start; gap:var(--s1); }
 .head .id { flex:none; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.35; }
 .head .id a { color:var(--muted); } .head .id a:hover { color:var(--fg); }
+.head .repo-tag { margin-left:var(--s1); padding:0 .4em; border:1px solid var(--edge); border-radius:4px; font-size:.75em; }
 .head .title { flex:0 1 auto; min-width:0; }
 .head .copy-icon { margin-top:-.1rem; }
 .head:has(> .id) { display:grid; grid-template-columns:max-content auto minmax(0, 1fr) auto; align-items:start; column-gap:var(--s1); }

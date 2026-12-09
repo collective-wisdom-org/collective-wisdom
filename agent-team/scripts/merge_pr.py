@@ -85,9 +85,9 @@ RESOLVED = re.compile(
 )
 
 
-def run(cmd, input=None):
-    """Run a command in the repo and return its stdout; raise CmdError on failure. `input` goes to stdin."""
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, input=input)
+def run(cmd, input=None, cwd=None):
+    """Run a command in the repo (or in `cwd`) and return its stdout; raise CmdError on failure. `input` goes to stdin."""
+    p = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, input=input)
     if p.returncode:
         raise CmdError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
     return p.stdout
@@ -97,10 +97,14 @@ def ts(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-def codeowners(run):
-    """Lower-cased user logins on the `*` line of .github/CODEOWNERS on origin/<merge target branch> (the repo's trusted copy), or [] when there is none."""
+def codeowners(run, root=None, rows=None):
+    """Lower-cased user logins on the `*` line of .github/CODEOWNERS on origin/<merge target branch> (the repo's trusted copy), or [] when there is none.
+
+    root and rows name another repo's root checkout and project.md rows (project_config.ticket_scope); the defaults are this repo.
+    """
     try:
-        text = run(["git", "-C", str(ROOT), "show", f"{project_config.target_ref()}:.github/CODEOWNERS"])
+        ref = project_config.target_ref() if rows is None else f"refs/remotes/origin/{project_config.target_branch(rows)}"
+        text = run(["git", "-C", str(root or ROOT), "show", f"{ref}:.github/CODEOWNERS"])
     except (CmdError, SystemExit):  # a bad Merge target branch row: gate() stops on it with its message
         return []
     owners = []

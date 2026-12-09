@@ -318,3 +318,37 @@ def test_show_time_today_is_12_hour_without_a_space_and_other_days_stay_iso():
     assert cos_state.t(now.strftime("%Y-%m-%dT%H:%M:%SZ")) == "2:05pm"
     assert cos_state.t(OLD) == OLD
     assert cos_state.t(None) == "-"
+
+
+REPO = {"name": "app", "repo": "acme/app", "root": "/work/app", "projectId": "p1"}
+
+
+@pytest.mark.parametrize(
+    "op, ok",
+    [
+        ({**START, "repo": REPO}, True),
+        ({**START, "repo": None}, True),
+        (START, True),
+        ({**START, "repo": {**REPO, "repo": "acme"}}, False),  # not <owner>/<repo>
+        ({**START, "repo": {**REPO, "root": "app"}}, False),  # not absolute
+        ({**START, "repo": {k: v for k, v in REPO.items() if k != "projectId"}}, False),
+        ({**START, "repo": {**REPO, "extra": "x"}}, False),
+        ({**START, "repo": {**REPO, "projectId": 7}}, False),
+        ({**START, "repo": "acme/app"}, False),
+        (set_(repo=REPO), True),
+        (set_(repo=None), True),
+        (set_(repo={**REPO, "root": ""}), False),
+    ],
+)
+def test_repo_key_is_a_validated_object_or_null(op, ok):
+    state = {"tickets": {"ABC-1": {"stage": "spec", "status": "s", "pendingRelay": None, "queuedAt": None}}}
+    if not ok:
+        with pytest.raises(cos_state.Reject, match="repo must be"):
+            cos_state.apply_ops(state, [op])
+        return
+    new, _, _ = cos_state.apply_ops(state, [op])
+    got = new["tickets"][op["ticket"]]
+    assert got.get("repo") == op.get("repo", op.get("set", {}).get("repo"))
+    if op["op"] == "start":  # a start without a repo (or with null) writes no repo key
+        assert ("repo" in got) == bool(op.get("repo"))
+        assert (f"{op['ticket']} [app] spec" in cos_state.show(new)) == bool(op.get("repo"))

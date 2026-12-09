@@ -25,7 +25,7 @@ def run(tmp_path, capsys, monkeypatch, stage="build", restarts=None, pr=7, paren
             args += [f"--{k}", v]
     ticket = {"stage": stage, "restarts": restarts or {}, "parentThreadId": parent, "pr": pr}
     (tmp_path / "s.json").write_text(json.dumps({**({"chiefThreadId": chief} if chief else {}), "tickets": {"ABC-1": ticket}}))
-    monkeypatch.setattr(project_config, "review_mode", lambda: mode)
+    monkeypatch.setattr(project_config, "review_mode", lambda rows=None: mode)
     monkeypatch.setattr(cos_brief, "cmd_pr", lambda a: print("\n".join(brief)) if brief else (_ for _ in ()).throw(SystemExit(2)))
     code = cos_restart.main(args)
     return code, capsys.readouterr().out.splitlines()

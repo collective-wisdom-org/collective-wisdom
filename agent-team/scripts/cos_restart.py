@@ -84,13 +84,14 @@ def one_line(s):
     return " ".join(s.split()).rstrip(".")
 
 
-def pr_line(n):
+def pr_line(n, tid, path):
     """`PR #N, head <sha>. On the PR: ...` from what `cos_brief.py pr N` prints."""
     out = io.StringIO()
+    args = argparse.Namespace(number=n, head=None, ticket=tid, file=path)
     try:
-        mode = project_config.review_mode()
+        mode = project_config.review_mode(cos_brief.ticket_repo(args)[1])
         with redirect_stdout(out):
-            cos_brief.cmd_pr(argparse.Namespace(number=n, head=None))
+            cos_brief.cmd_pr(args)
     except (SystemExit, Exception):
         raise Cannot(f"read PR #{n}")
     facts = dict(x.split(": ", 1) for x in out.getvalue().splitlines() if ": " in x)
@@ -112,14 +113,14 @@ def pr_line(n):
     return f"PR #{n}, head {sha}. On the PR: {on_pr}."
 
 
-def message(stage, pr, run, minutes, step, missing, spec, continuation):
+def message(stage, pr, run, minutes, step, missing, spec, continuation, tid, path):
     ended = "went quiet" if run == "running" else "ended"
     who = "the previous child's last run" if continuation else "Your last run"
     lines = [f"CHIEF OF STAFF: restart. {who} {ended} {minutes} min ago without a marker, after: {step}."]
     if stage == "spec":
         lines += [f"Spec: {spec}."] if spec else []
     elif pr:
-        lines.append(pr_line(pr))
+        lines.append(pr_line(pr, tid, path))
     return "\n".join(lines + [f"Missing: {missing}.", "Keep the run going until you end with a marker."])
 
 
@@ -161,7 +162,7 @@ def judge(state, tid, args, now):
     if pr is not None and not (isinstance(pr, int) or str(pr).isdigit()):
         raise Cannot(f"read the pr in state for {tid}")
     step = one_line(args.step)
-    text = message(stage, int(pr) if pr else None, run, minutes, step, one_line(args.missing), args.spec and one_line(args.spec), continuation)
+    text = message(stage, int(pr) if pr else None, run, minutes, step, one_line(args.missing), args.spec and one_line(args.spec), continuation, tid, args.file)
     lines = [*cancel, "---", text, "---", f"set: {json.dumps({'op': 'set', 'ticket': tid, 'set': {'restarts': {stage: 1}}})}",
              f"moving: {tid} restarted: stalled after {step}, {minutes} min idle", *cleanup]
     return lines, f"restart: {'continuation' if continuation else 'send'} {stage}" + (" cancel" if cancel and not continuation else "")

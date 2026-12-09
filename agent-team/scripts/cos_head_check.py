@@ -8,6 +8,8 @@ Read only: writes, comments and sends nothing. Reads the ticket's `pr` and `head
 (under the repo root unless --file is given), `~/.collective-wisdom/scripts/gh.sh pr view <pr> --json
 headRefOid,mergeable` (--prs FILE reads {"<N>": <that JSON>} instead; tests do) and, only when the PR conflicts,
 `Review after conflict resolution` from project.md on origin/<target> (project_config.review_after_conflict()).
+A ticket with a `repo` in state is read in that repo: its root is the cwd of gh.sh, and its `Merge target branch` and the setting are its own
+(project_config.ticket_scope). A ticket with none reads this repo, as before.
 Prints the relay to send (none for `ok`), then a last line, exit 0:
     head-check: ok                         (head unchanged, not conflicting)
     head-check: moved <old> <new>          (short SHAs; withdraw the approval, send the relay to the build lane)
@@ -56,13 +58,13 @@ class Cannot(Exception):
     """The check could not run. The message is a fixed phrase, never text from GitHub."""
 
 
-def read_pr(n, prs):
+def read_pr(n, prs, root=ROOT):
     try:
         if prs is not None:
             raw = prs[str(n)]
         else:
             p = subprocess.run([GH, "pr", "view", str(n), "--json", "headRefOid,mergeable"],
-                               cwd=ROOT, capture_output=True, text=True, timeout=30)
+                               cwd=root, capture_output=True, text=True, timeout=30)
             if p.returncode:
                 raise Cannot("read the PR")
             raw = json.loads(p.stdout)
@@ -85,17 +87,17 @@ def read_ticket(path, tid):
         raise Cannot("read the ticket in state")
     if not (type(pr) is int and isinstance(head, str) and FULL_SHA.fullmatch(head)):
         raise Cannot("read pr and headSha in state")
-    return pr, head, no_approval
+    return pr, head, no_approval, info
 
 
-def check(pr, stored, live, mergeable, no_approval, setting):
-    """(relay or None, last line). setting is a function returning `off` or `on`, called only on a conflict."""
+def check(pr, stored, live, mergeable, no_approval, setting, rows=None):
+    """(relay or None, last line). setting is a function returning `off` or `on`, called only on a conflict. rows are the ticket repo's project.md rows."""
     if live != stored:
         return MOVED.format(old=stored[:7], new=live[:7]), f"head-check: moved {stored[:7]} {live[:7]}"
     if mergeable != "CONFLICTING":
         return None, "head-check: ok"
     try:
-        target, rule = project_config.target_branch(), setting()
+        target, rule = project_config.target_branch() if rows is None else project_config.target_branch(rows), setting()
     except SystemExit:
         raise Cannot("read the merge target branch")
     if rule == "off":
@@ -140,15 +142,20 @@ def main(argv=None):
     try:
         if not TICKET.fullmatch(args.ticket):
             raise Cannot("use a ticket id like <PREFIX>-N")
-        pr, stored, ticket_no_approval = read_ticket(args.file, args.ticket)
+        pr, stored, ticket_no_approval, info = read_ticket(args.file, args.ticket)
+        try:
+            rows, run, root = project_config.ticket_scope(info)
+        except SystemExit:
+            raise Cannot("read the ticket's repo")
         prs = None
         if args.prs:
             try:
                 prs = json.loads(args.prs.read_text())
             except (OSError, UnicodeDecodeError, ValueError):
                 raise Cannot("read the PR file")
-        live, mergeable = read_pr(pr, prs)
-        relay, last = check(pr, stored, live, mergeable, args.no_approval or ticket_no_approval, project_config.review_after_conflict)
+        live, mergeable = read_pr(pr, prs, root)
+        setting = (lambda: project_config.review_after_conflict(run)) if rows is not None else project_config.review_after_conflict
+        relay, last = check(pr, stored, live, mergeable, args.no_approval or ticket_no_approval, setting, rows)
     except Cannot as e:
         print(f"head-check: cannot {e}")
         if args.nxt:

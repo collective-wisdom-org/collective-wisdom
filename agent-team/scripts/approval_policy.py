@@ -9,7 +9,8 @@ Usage:
     ~/.collective-wisdom/scripts/approval_policy.py paths <file>...        any: which of a spec's `Builds` files sit on the approval or hands path
 
 The setting is read from project.md as committed on refs/remotes/origin/<merge target branch> (project_config.approval_setting); the level is never read
-from a working tree, and the merge target branch is read from the root checkout. A missing row, an unknown value or a failed read is `strict`. The rule:
+from a working tree, and the merge target branch is read from the root checkout. `auto` reads a ticket that has a `repo` in state in that repo
+(project_config.ticket_scope); `check` runs in a child's own repo already. A missing row, an unknown value or a failed read is `strict`. The rule:
 
     strict      asks for everything
     balanced    auto for Low
@@ -20,6 +21,7 @@ A spec queued for the build lane with an auto-approved relay (`build-queued`) is
 
 While a No Hands run is active (no_hands.active()), every level is auto, High and unrated included, and the last line says
 `under No Hands`, for a ticket the run started (the `noHands.started` list) only; a ticket in flight when the run began keeps the tolerance.
+A ticket whose `repo` is another checkout (project_config.other_checkout) never gets No Hands from `auto`: its repo's tolerance decides.
 With no run nothing above changes. HANDS_PATH is the short list of files a No Hands merge may not change.
 
 paths reads no state and no setting. Pass the files a spec's `Builds` name (or a PR's files), repo-relative, with or without a leading `agent-team/`.
@@ -186,12 +188,13 @@ def cmd_paths(files):
     return (0 if last == "clear" else 1), [*lines, f"paths: {last}"]
 
 
-def _verdict(kind, who, level, setting, ticket=None):
+def _verdict(kind, who, level, setting, ticket=None, other=False):
     """(code, last line) for a level and a setting: a function giving (tolerance, note), read only when No Hands does not apply.
 
-    No Hands applies when a run is active and `ticket` is one the run started; any other ticket (in flight when the run began) uses the tolerance.
+    No Hands applies when a run is active and `ticket` is one the run started; any other ticket (in flight when the run began) uses the tolerance,
+    and so does a ticket in another checkout (`other`).
     """
-    hands = no_hands.active(ticket=ticket)
+    hands = not other and no_hands.active(ticket=ticket)
     tolerance, note = ("No Hands", "") if hands else setting()
     auto, why = decide(tolerance, level, hands)
     tag = f" {who}" if who else ""
@@ -213,7 +216,13 @@ def cmd_auto(tid, kind, setting):
         status = t.get("status")
     except (SystemExit, AttributeError):
         return 2, "approval: cannot read the state file"
-    return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid)
+    if t.get("repo"):  # a ticket in another repo: the tolerance on that repo's merge target branch
+        try:
+            run, board = project_config.ticket_scope(t)[1], setting
+        except SystemExit:
+            return 2, f"approval: cannot read the project.md of {tid}'s repo"
+        setting = lambda: board(run)  # noqa: E731
+    return _verdict("spec", tid, risk_level(status if isinstance(status, str) else None), setting, tid, project_config.other_checkout(t))
 
 
 def cmd_check(level, setting, ticket=None):

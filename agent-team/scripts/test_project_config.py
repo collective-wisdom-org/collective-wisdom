@@ -517,3 +517,14 @@ def test_repo_facts_come_from_the_target_repo(tmp_path, monkeypatch, text, error
     assert project_config.repo_facts(tmp_path, "me/a", "ABC-7", run) == {
         "repo": "me/a", "target": "dev", "branch_head": "work/", "test": "make t", "lint": "none", "approval": "balanced",
     }
+
+
+def test_ticket_scope_is_the_ticket_repo_or_the_board_home(tmp_path):
+    (tmp_path / "docs" / "agents").mkdir(parents=True)
+    (tmp_path / "docs" / "agents" / "project.md").write_text(TARGET)
+    entry = {"repo": {"name": "a", "repo": "me/a", "root": str(tmp_path), "projectId": "p"}}
+    rows, run, where = project_config.ticket_scope(entry)
+    assert (project_config.repo(rows), project_config.target_branch(rows), where) == ("me/a", "dev", tmp_path)
+    assert run(["pwd"]).strip() == str(tmp_path.resolve())  # git_at: runs in the ticket's root
+    for no_repo in ({}, {"repo": None}):  # no repo (or None): the board home, which every reader already defaults to
+        assert project_config.ticket_scope(no_repo) == (None, project_config._git, project_config.root())
